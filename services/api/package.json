@@ -1,0 +1,19 @@
+{
+  "name": "arirang-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Arirang 회원·리뷰·차트 조회 API",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "mysql2": "^3.24.6"
+  }
+}
