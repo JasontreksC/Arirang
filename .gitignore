@@ -1,0 +1,23 @@
+# 비밀과 키 (AGENTS 7장) — 절대 커밋하지 않는다
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_*
+known_hosts
+
+# 인증서·키 보관 폴더: 안내 문서만 커밋
+certs/*
+!certs/README.md
+
+# Node / 빌드 산출물
+node_modules/
+dist/
+*.log
+npm-debug.log*
+
+# OS / 에디터
+.DS_Store
+.idea/
+.vscode/

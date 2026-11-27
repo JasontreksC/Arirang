@@ -2,7 +2,7 @@
 
 한국 음악(곡·앨범·아티스트)에 사용자가 **1~10점 평점과 리뷰**를 남기면, 그 데이터를 **DB에서 집계해 일간·주간·월간 차트**를 보여주는 "빌보드 형식" 음악 평론 사이트. 데이터베이스 팀 프로젝트(AWS RDS MySQL 필수) 과제 결과물입니다.
 
-> 상태: **기획 단계** (2026-11-27). 아래 구조·실행 방법은 **계획**이며 구현이 진행되면서 갱신합니다.  
+> 상태: **골격 구성** (2026-11-27). compose 골격·헬스체크와 DB 스키마 초안(테이블·트리거·뷰·프로시저·권한)까지 작성. 기능 구현은 진행 중.  
 > 제출: 2026-12-09(수) e-class(팀장) · 발표: 2026-12-10(목)
 
 ## 핵심 아이디어
@@ -52,37 +52,49 @@ flowchart TB
 Node.js(최신 LTS) · Express · mysql2 · React · Vite · TypeScript · Nginx · Docker Compose · AWS RDS MySQL(utf8mb4) · (배포) 로컬 또는 AWS EC2  
 외부 API: MusicBrainz(메타데이터), Cover Art Archive(커버), iTunes Search API(보조)
 
-## 폴더 구조 (계획)
+## 폴더 구조
 ```
 arirang/
 ├─ compose.yaml
-├─ .env.example              # 키만, 값은 비움 (.env 는 Git 제외)
+├─ .env.example              # 키만, 비밀 값은 비움 (.env 는 Git 제외)
 ├─ README.md  RFP.md  AGENTS.md
-├─ gateway/                  # nginx.conf
+├─ gateway/                  # nginx.conf + Dockerfile
 ├─ frontend/                 # React(Vite) + Dockerfile(멀티 스테이지 → nginx)
 ├─ services/
 │  ├─ api/                   # Express API + Dockerfile
 │  └─ catalog/               # 외부 API 연동/배치 + Dockerfile
+├─ db-tunnel/                # SSH 터널 사이드카(프로필 tunnel)
 ├─ db/
 │  ├─ schema/                # 01_schema.sql, 02_triggers.sql, 03_chart.sql, 04_grants.sql
-│  └─ seed/                  # 장르, 시드 곡 목록(CSV), 데모 리뷰 생성
+│  ├─ seed/                  # 장르, 시드 곡 목록(CSV), 데모 리뷰 생성
+│  └─ local/                 # db-local 최초 기동 스크립트
+├─ scripts/                  # apply-schema.sh(RDS 스키마 적용), db-tunnel.sh(호스트 터널)
+├─ certs/                    # RDS CA 번들 (README 외 Git 제외)
 └─ docs/                     # ERD, 보고서 자료
 ```
 
-## 실행 방법 (계획)
-사전 준비: Docker + Docker Compose, AWS RDS MySQL 인스턴스(보안그룹에서 접속 IP 허용), RDS CA 번들.
+## 실행 방법
+사전 준비: Docker + Docker Compose, AWS RDS MySQL 인스턴스, RDS에 닿는 SSH 배스천(EC2), RDS CA 번들.
+
+로컬 PC는 **SSH 터널**로 RDS에 접속한다. compose의 `db-tunnel` 컨테이너(프로필 `tunnel`)가 배스천을 거쳐 RDS로 포워딩하고, api/catalog는 `DB_HOST=db-tunnel`로 붙는다. TLS는 터널 안에서도 RDS까지 유지된다.
 
 ```bash
-cp .env.example .env                 # RDS 엔드포인트, DB 계정, JWT_SECRET 등 채우기
-# 1) RDS에 스키마 적용 (최초 1회, 관리자 계정으로)
-mysql -h <RDS_ENDPOINT> -u <admin> -p --ssl-mode=VERIFY_IDENTITY --ssl-ca=<ca-bundle.pem> < db/schema/01_schema.sql
-# 이어서 02_triggers.sql, 03_chart.sql, 04_grants.sql 순서로 적용
+cp .env.example .env       # SSH_TUNNEL_*, RDS_HOST, DB 비밀번호, JWT_SECRET 등 채우기
+curl -fsSo certs/global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+ssh -i <키> <user>@<배스천>  # 최초 1회: 배스천 호스트키를 known_hosts 에 등록
+# 1) RDS에 스키마 적용(최초 1회, 관리자 비밀번호 입력) — 01~04 + 장르 시드
+scripts/apply-schema.sh
 # 2) 전체 기동
 docker compose up --build
-# 접속: http://localhost
+# 접속: http://localhost  (헬스체크: /healthz, /api/healthz)
 ```
 
-로컬 MySQL 컨테이너로 개발하려면(선택): `docker compose --profile local-db up --build` 후 `.env`의 `DB_HOST=db-local`, `DB_SSL=false`.
+- RDS 파라미터 그룹: 바이너리 로그가 켜진 RDS는 트리거 생성에 `log_bin_trust_function_creators=1`이 필요하다.
+- 배스천 sshd는 `AllowTcpForwarding yes`여야 한다(Amazon Linux 기본값).
+- GUI 도구(Workbench 등)로 붙을 때: `scripts/db-tunnel.sh` → `127.0.0.1:3307`(`TUNNEL_LOCAL_PORT`).
+- 트리거/프로시저만 다시 적용: `scripts/apply-schema.sh 02 03 04`.
+
+로컬 MySQL 컨테이너로 개발하려면(선택): `.env`에서 `COMPOSE_PROFILES=local-db`, `DB_HOST=db-local`, `DB_SSL=false`, `LOCAL_DB_ROOT_PASSWORD` 설정 후 `docker compose up --build`. 최초 기동 때 스키마·권한·장르 시드가 자동 적용된다(`db/local/init.sh`).
 
 AWS EC2 배포: 같은 compose 파일 사용 — EC2에 Docker 설치 → 레포 clone → 서버에서 `.env` 작성 → RDS 보안그룹에 EC2 보안그룹 허용 → `docker compose up -d --build`. 자세한 내용은 RFP.md 4장(SYS-08)과 Drive의 시스템 아키텍처 설계서 참고.
 

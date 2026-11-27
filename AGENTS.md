@@ -24,14 +24,19 @@
 ## 4. 폴더 구조 규칙
 ```
 compose.yaml / .env.example
-gateway/    nginx.conf
+gateway/    nginx.conf, Dockerfile
 frontend/   src/, Dockerfile
 services/api/      src/{routes,services,db,middleware}, Dockerfile
-services/catalog/  src/{clients,jobs,routes,db}, Dockerfile
+services/catalog/  src/{clients,jobs,routes,db,middleware}, Dockerfile
+db-tunnel/  SSH 터널 사이드카(프로필 tunnel)
 db/schema/  01_schema.sql 02_triggers.sql 03_chart.sql 04_grants.sql   # 번호 순서로 적용
 db/seed/    genres.sql, seed_tracks.csv, demo_reviews.*
+db/local/   db-local 최초 기동 스크립트(init.sh)
+scripts/    apply-schema.sh, db-tunnel.sh, lib.sh
+certs/      RDS CA 번들(README 외 커밋 금지)
 docs/       ERD, 보고서 자료
 ```
+- api/catalog의 `config.js`, `db/pool.js`는 서비스 간 import 금지 규칙 때문에 각자 복사본을 둔다. 한쪽을 고치면 다른 쪽도 맞춘다.
 - SQL은 **`db/schema`가 단일 진실 공급원**이다. 스키마를 바꾸면 SQL 파일과 `docs/`의 ERD, `RFP.md`의 DB 요구사항을 함께 갱신한다.
 - 라우트 핸들러에 SQL을 직접 섞지 말고 `db/` 또는 `services/` 계층의 함수로 분리한다.
 
@@ -76,14 +81,18 @@ docs/       ERD, 보고서 자료
 - 강제 푸시(`--force`)와 이력 재작성 금지(main). `.env`/비밀 커밋 시 즉시 키를 폐기하고 팀에 알린다.
 - 병합 전 최소 확인: `docker compose up --build`로 기동, `/healthz` 정상, 변경한 기능 수동 확인.
 
-## 10. 실행·테스트 명령 (구현 후 갱신)
+## 10. 실행·테스트 명령
 ```bash
 cp .env.example .env
-docker compose up --build                     # 전체 기동 (RDS 사용)
-docker compose --profile local-db up --build  # 선택: 로컬 MySQL 컨테이너
-docker compose logs -f api catalog            # 로그
-docker compose down                           # 종료
+scripts/apply-schema.sh                       # RDS에 스키마 적용(최초 1회, 관리자 비밀번호 입력)
+scripts/apply-schema.sh 02 03 04              # 트리거/프로시저/권한만 재적용
+docker compose up --build                     # 전체 기동 (.env 의 COMPOSE_PROFILES: tunnel | local-db)
+docker compose logs -f api catalog db-tunnel  # 로그
+curl localhost/api/healthz                    # {"status":"ok","db":"ok"} 이어야 함
+docker compose down                           # 종료 (local-db 데이터까지 지우려면 -v)
 ```
+- DB 접속 경로는 `.env`만으로 바꾼다: 로컬 PC=`tunnel`(`DB_HOST=db-tunnel`), RDS 없이 개발=`local-db`(`DB_HOST=db-local`, `DB_SSL=false`), EC2=프로필 비움(`DB_HOST=<RDS 엔드포인트>`).
+- 터널 경유 TLS는 CA 체인만 검증한다(접속 호스트명이 RDS 인증서 이름과 달라 호스트명 검증 불가).
 
 ## 11. 하지 말아야 할 것
 - ORM 도입, 앱 코드에서 평균/집계 직접 갱신(트리거·프로시저 우회)
