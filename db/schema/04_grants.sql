@@ -1,0 +1,47 @@
+-- =====================================================================
+-- 04_grants.sql — 서비스별 DB 계정과 최소 권한
+-- <API_DB_PASSWORD>, <CATALOG_DB_PASSWORD> 는 자리표시자다. 실제 값은 적지 않는다.
+--   scripts/apply-schema.sh(RDS)와 db/local/init.sh(로컬)가 .env 값으로 치환해 실행한다.
+-- REQUIRE SSL: RDS에는 TLS로만 접속하게 강제한다(로컬 컨테이너용 init.sh 는 이 구문을 뺀다).
+-- 트리거·프로시저·뷰는 DEFINER(스키마를 적용한 관리자) 권한으로 실행되므로,
+--   서비스 계정에는 track_stats, review_audit, chart_* 쓰기 권한을 주지 않는다.
+-- =====================================================================
+
+CREATE USER IF NOT EXISTS 'arirang_api'@'%'     IDENTIFIED BY '<API_DB_PASSWORD>'     REQUIRE SSL;
+CREATE USER IF NOT EXISTS 'arirang_catalog'@'%' IDENTIFIED BY '<CATALOG_DB_PASSWORD>' REQUIRE SSL;
+-- 다시 적용할 때 비밀번호를 .env 와 맞춘다
+ALTER USER 'arirang_api'@'%'     IDENTIFIED BY '<API_DB_PASSWORD>'     REQUIRE SSL;
+ALTER USER 'arirang_catalog'@'%' IDENTIFIED BY '<CATALOG_DB_PASSWORD>' REQUIRE SSL;
+
+-- ---------------------------------------------------------------------
+-- api: 전체 읽기 + 회원/리뷰/좋아요 쓰기
+-- ---------------------------------------------------------------------
+GRANT SELECT ON arirang.* TO 'arirang_api'@'%';
+
+-- 컬럼 단위 권한: role·is_demo·like_count·created_at 은 api 가 넣거나 바꿀 수 없다
+--   (관리자 지정·데모 데이터·과거 날짜 리뷰는 관리자 계정의 시드 스크립트로만 만든다)
+GRANT INSERT (email, password_hash, nickname) ON arirang.users        TO 'arirang_api'@'%';
+GRANT UPDATE (nickname, password_hash)        ON arirang.users        TO 'arirang_api'@'%';
+GRANT INSERT (user_id, track_id, rating, body) ON arirang.reviews     TO 'arirang_api'@'%';
+GRANT UPDATE (rating, body)                   ON arirang.reviews      TO 'arirang_api'@'%';
+GRANT DELETE                                  ON arirang.reviews      TO 'arirang_api'@'%';
+GRANT INSERT (user_id, review_id)             ON arirang.review_likes TO 'arirang_api'@'%';
+GRANT DELETE                                  ON arirang.review_likes TO 'arirang_api'@'%';
+
+-- ---------------------------------------------------------------------
+-- catalog: 카탈로그·작업 이력 쓰기, 차트는 프로시저 실행만
+--   회원·리뷰 테이블은 읽을 필요가 없어 권한을 주지 않는다(비밀번호 해시 보호).
+-- ---------------------------------------------------------------------
+GRANT SELECT, INSERT, UPDATE, DELETE ON arirang.genres        TO 'arirang_catalog'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON arirang.artists       TO 'arirang_catalog'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON arirang.albums        TO 'arirang_catalog'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON arirang.tracks        TO 'arirang_catalog'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON arirang.track_artists TO 'arirang_catalog'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON arirang.track_genres  TO 'arirang_catalog'@'%';
+GRANT SELECT, INSERT, UPDATE         ON arirang.sync_jobs     TO 'arirang_catalog'@'%';
+GRANT SELECT ON arirang.track_stats     TO 'arirang_catalog'@'%';
+GRANT SELECT ON arirang.chart_snapshots TO 'arirang_catalog'@'%';
+GRANT SELECT ON arirang.chart_entries   TO 'arirang_catalog'@'%';
+
+GRANT EXECUTE ON PROCEDURE arirang.sp_build_chart          TO 'arirang_catalog'@'%';
+GRANT EXECUTE ON PROCEDURE arirang.sp_build_chart_for_date TO 'arirang_catalog'@'%';

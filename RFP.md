@@ -55,12 +55,14 @@
 - 핵심 테이블: users, artists, albums, tracks, track_artists, genres, track_genres, reviews, review_likes, track_stats, review_audit, chart_snapshots, chart_entries, sync_jobs
 - 무결성: UNIQUE(user_id, track_id), CHECK(rating 1~10), FK, `mbid`/`isrc` UNIQUE(외부 재수집 시 UPSERT)
 - **트리거**: 리뷰 등록/수정/삭제 시 `track_stats` 갱신, 수정/삭제 이력 `review_audit` 기록, 곡 생성 시 통계 행 생성
-- **뷰**: `v_track_detail`, `v_chart_latest`
-- **저장 프로시저**: `sp_build_chart(type, start, end, min_votes)` — 한 트랜잭션에서 스냅샷 교체(멱등), 베이지안 점수, `ROW_NUMBER()` 순위, 직전 기간과 비교한 `prev_rank`
+- **뷰**: `v_track_detail`, `v_chart_entry_detail`(전체 스냅숏 + 순위 변동), `v_chart_latest`
+- **저장 프로시저**: `sp_build_chart(type, start, end, min_votes)` — 한 트랜잭션에서 스냅샷 교체(멱등), 베이지안 점수, `ROW_NUMBER()` 순위, 직전 기간과 비교한 `prev_rank` / `sp_build_chart_for_date(type, ref_date, min_votes)` — 기준일이 속한 일·주(월~일)·월 기간 계산
+- 추가 트리거: 리뷰 작성자·대상 곡 변경 금지, 본인 리뷰 좋아요 금지, `reviews.like_count` 유지
 - 차트 점수: `score = (v/(v+m))·R + (m/(v+m))·C` (R: 기간 내 곡 평균, v: 기간 내 리뷰 수, C: 기간 내 전체 평균, m: 최소 신뢰 리뷰 수, 기본 3)
 - 검색: `FULLTEXT ... WITH PARSER ngram`(한글 부분 검색)
 - 인덱스: reviews(track_id, created_at), reviews(created_at) 등 — EXPLAIN으로 검증해 보고서에 기록
-- 권한: api/catalog 계정 분리 + GRANT, 트리거/프로시저는 definer 권한으로 실행
+- 권한: api/catalog 계정 분리 + GRANT(api는 컬럼 단위 INSERT/UPDATE, catalog는 회원·리뷰 접근 불가, `REQUIRE SSL`), 트리거/프로시저는 definer 권한으로 실행
+- 시간: 앱 세션 `time_zone='+09:00'`, 차트 기간 경계는 KST 자정
 - 문자셋 utf8mb4
 
 ## 7. 외부 API (조사일 2026-11-27, 무료)
