@@ -1,0 +1,93 @@
+# AGENTS.md — Arirang 코딩 에이전트 가이드
+
+이 문서는 이 레포에서 작업하는 코딩 에이전트와 기여자가 따를 규칙이다. 요구사항은 `RFP.md`, 프로젝트 소개는 `README.md`를 먼저 읽는다. 문서·주석·커밋 설명은 **한국어**, 코드 식별자는 영어로 쓴다.
+
+## 1. 프로젝트 요약
+한국 음악 리뷰·차트 사이트. 사용자 리뷰/평점을 **MySQL(AWS RDS)** 에서 집계해 일/주/월 차트를 만든다. DB 기능(트리거, 뷰, 저장 프로시저, 제약조건, 인덱스)이 평가 핵심이므로 **로직을 앱 코드로 옮기지 말고 DB에 두는 쪽**을 우선한다.
+
+## 2. 스택
+- Backend: Node.js(최신 LTS) + Express + **mysql2/promise (raw SQL, ORM 금지)**
+- Frontend: React + Vite + TypeScript
+- Gateway: Nginx
+- 컨테이너: Docker Compose (서비스별 이미지)
+- DB: **AWS RDS MySQL**(utf8mb4). 로컬 개발용 `db-local` 컨테이너는 선택
+- 외부 API: MusicBrainz, Cover Art Archive(주), iTunes Search API(보조)
+
+## 3. 아키텍처 규칙 (Docker Compose 마이크로서비스)
+- 서비스: `gateway`, `frontend`, `api`, `catalog` (+ 선택 `db-local`). **서비스마다 독립 Dockerfile과 의존성**을 가진다. 서비스 간 코드 import 금지(공유가 필요하면 HTTP 계약으로).
+- 네트워크: `edge`(gateway, frontend), `backend`(gateway, api, catalog, db-local). **호스트에 publish하는 포트는 gateway만**. 새 서비스를 추가할 때 `ports:` 대신 `expose:`를 쓴다.
+- 서비스 간 호출은 compose 서비스명(`http://api:4000`, `http://catalog:4001`). api→catalog는 `X-Internal-Token` 헤더 검증 필수. `/internal/*` 경로는 gateway로 라우팅하지 않는다.
+- 모든 서비스는 `/healthz`와 compose `healthcheck`를 제공한다. 로그는 stdout.
+- 책임 경계: 외부 API 호출은 **catalog만** 한다. api는 외부 API를 직접 호출하지 않는다. 회원/리뷰 쓰기는 api, 카탈로그 쓰기는 catalog.
+- 설정은 환경변수로만 받는다(하드코딩 금지). 로컬/EC2 차이는 `.env` 값만으로 해결한다.
+
+## 4. 폴더 구조 규칙
+```
+compose.yaml / .env.example
+gateway/    nginx.conf
+frontend/   src/, Dockerfile
+services/api/      src/{routes,services,db,middleware}, Dockerfile
+services/catalog/  src/{clients,jobs,routes,db}, Dockerfile
+db/schema/  01_schema.sql 02_triggers.sql 03_chart.sql 04_grants.sql   # 번호 순서로 적용
+db/seed/    genres.sql, seed_tracks.csv, demo_reviews.*
+docs/       ERD, 보고서 자료
+```
+- SQL은 **`db/schema`가 단일 진실 공급원**이다. 스키마를 바꾸면 SQL 파일과 `docs/`의 ERD, `RFP.md`의 DB 요구사항을 함께 갱신한다.
+- 라우트 핸들러에 SQL을 직접 섞지 말고 `db/` 또는 `services/` 계층의 함수로 분리한다.
+
+## 5. DB / SQL 규칙
+1. 모든 쿼리는 **파라미터 바인딩(`?`)**. 문자열 이어붙이기로 값을 넣지 않는다. 동적 `ORDER BY`/컬럼은 화이트리스트로만.
+2. 테이블/컬럼은 snake_case, 테이블은 복수형, PK는 `<단수>_id`. 문자셋 utf8mb4.
+3. 무결성은 DB에 둔다: PK/FK/UNIQUE/CHECK를 앱 검증과 **중복으로** 건다(리뷰 1인 1곡 1건, 평점 1~10).
+4. 곡별 평균/건수(`track_stats`)는 **트리거가 유지**한다. 앱 코드에서 직접 갱신하지 않는다. 트리거 UPDATE문은 같은 SET 안에서 갱신된 컬럼을 참조하지 말고 평균 계산을 별도 UPDATE로 분리한다(평가 순서 의존 금지).
+5. 차트 집계는 `sp_build_chart` 프로시저로만 수행한다(멱등: 같은 기간은 교체). 앱은 `CALL`만 한다.
+6. 스키마 변경 시 새 `ALTER`를 파일에 누적하지 말고 `db/schema/`의 해당 파일을 수정하되, 이미 배포된 RDS에는 별도 마이그레이션 SQL을 `db/migrations/NNN_설명.sql`로 추가하고 보고서에 기록한다.
+7. 새 쿼리에는 필요한 인덱스를 함께 검토하고 `EXPLAIN` 결과를 PR/커밋 설명에 적는다(보고서 자료).
+8. 서비스별 DB 계정을 사용한다: api=`arirang_api`(회원/리뷰 쓰기, 나머지 읽기), catalog=`arirang_catalog`(카탈로그 쓰기). 권한이 더 필요하면 `04_grants.sql`을 수정하고 이유를 남긴다. **root/admin 계정으로 앱을 실행하지 않는다.**
+9. DDL/트리거/프로시저는 MySQL(RDS)에서 검증한다. MySQL 전용 요소(ngram FULLTEXT, `utf8mb4_0900_ai_ci`)는 MariaDB로 검증되지 않는다.
+
+## 6. 외부 API 규칙
+- MusicBrainz: 모든 요청에 `User-Agent: Arirang/<버전> ( <연락처> )`(env `MB_USER_AGENT`). 평균 **1 req/s 이하**(env `MB_MIN_INTERVAL_MS`≥1100), 503·네트워크 오류는 지수 백오프 재시도. 요청은 catalog 내부 큐로 직렬화.
+- 커버 이미지는 Cover Art Archive/iTunes **URL만 저장**(파일 복사 저장 지양). 출처를 구분해 기록.
+- iTunes 이미지·미리듣기는 앨범 홍보 목적 범위에서만. 미리듣기는 저장 금지.
+- Deezer 등 약관상 DB 적재가 금지된 API를 쓰지 않는다. 새 API 도입 전 약관(무료 여부, 저장 허용, 레이트리밋)을 확인해 문서에 출처 URL과 함께 기록한다.
+- 사용자 요청 경로에서 외부 API를 동기 호출하지 않는다(DB 우선, 없을 때 catalog에 가져오기 요청).
+- 화면 푸터에 데이터 출처를 표기한다.
+
+## 7. 환경변수와 비밀 취급
+- 비밀(`DB 비밀번호, JWT_SECRET, INTERNAL_API_TOKEN` 등)은 **`.env`에만** 둔다. `.env`는 `.gitignore`. 레포에는 값이 비어 있는 `.env.example`만 커밋한다.
+- 코드, Dockerfile, compose, SQL, 로그, 문서, 커밋 메시지에 비밀·RDS 엔드포인트 전체 주소·IP 허용 목록을 쓰지 않는다. SQL의 계정 생성문은 `<API_DB_PASSWORD>` 같은 자리표시자만 쓴다.
+- 커밋 전 `git status`/`git diff --staged`로 `.env`, `*.pem`, 키 파일이 포함되지 않았는지 확인한다.
+- RDS 접속은 TLS(`DB_SSL=true`, RDS CA 번들). 보안그룹은 필요한 출처만 허용(0.0.0.0/0 금지).
+- 비밀번호는 bcrypt 또는 argon2 해시, 쿠키는 `httpOnly`, `sameSite=lax`, HTTPS 환경에서 `secure`.
+- 에이전트는 사용자 확인 없이 AWS 리소스(RDS/EC2)를 생성·삭제하거나 외부로 데이터를 전송하지 않는다.
+
+## 8. 코드 스타일
+- TypeScript/JS: ESLint + Prettier, `strict` 모드(프론트). 백엔드는 ES 모듈, async/await, 에러는 미들웨어에서 일괄 처리하고 클라이언트에는 상세 스택을 노출하지 않는다.
+- 입력 검증은 서버에서 반드시 수행(예: zod). 프론트 검증은 UX용일 뿐이다.
+- 주석은 "왜"를 한국어로 짧게. SQL에는 목적 주석을 단다(보고서 설명에 재사용).
+
+## 9. 커밋 규칙
+- 형식: `<type>(<scope>): <한국어 요약>` — type: `feat, fix, docs, refactor, test, chore, db`  
+  scope 예: `api, catalog, frontend, gateway, db, compose`  
+  예: `db(schema): 리뷰 삭제 트리거에 감사 이력 추가`
+- 한 커밋은 한 목적. 스키마 변경은 `db` 타입으로 분리하고 관련 문서 변경을 같은 커밋에 포함.
+- 브랜치: `main`(보호 대상, 동작하는 상태 유지), 작업은 `feat/<설명>` `fix/<설명>`에서 PR 후 병합.
+- 강제 푸시(`--force`)와 이력 재작성 금지(main). `.env`/비밀 커밋 시 즉시 키를 폐기하고 팀에 알린다.
+- 병합 전 최소 확인: `docker compose up --build`로 기동, `/healthz` 정상, 변경한 기능 수동 확인.
+
+## 10. 실행·테스트 명령 (구현 후 갱신)
+```bash
+cp .env.example .env
+docker compose up --build                     # 전체 기동 (RDS 사용)
+docker compose --profile local-db up --build  # 선택: 로컬 MySQL 컨테이너
+docker compose logs -f api catalog            # 로그
+docker compose down                           # 종료
+```
+
+## 11. 하지 말아야 할 것
+- ORM 도입, 앱 코드에서 평균/집계 직접 갱신(트리거·프로시저 우회)
+- api/catalog/frontend 포트를 호스트에 publish
+- 외부 API 직접 호출을 프론트/api에 추가
+- 비밀·키·`.env` 커밋, root DB 계정 사용
+- 과제 범위 밖 기능(스트리밍, 결제 등) 추가 — 범위 변경은 `RFP.md` 합의 후
