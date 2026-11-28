@@ -9,8 +9,6 @@ x-db-env: &db-env
   DB_HOST: ${DB_HOST}
   DB_PORT: ${DB_PORT:-3306}
   DB_NAME: ${DB_NAME:-arirang}
-  DB_SSL: ${DB_SSL:-true}
-  DB_SSL_CA_PATH: ${DB_SSL_CA_PATH:-/certs/global-bundle.pem}
   DB_TIMEZONE: ${DB_TIMEZONE:-+09:00}
 
 # 선택 프로필 DB 서비스: 켜져 있을 때만 기다린다(required: false)
@@ -66,8 +64,6 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
       CATALOG_URL: ${CATALOG_URL:-http://catalog:4001}
-    volumes:
-      - ./certs:/certs:ro
     depends_on: *db-deps
     networks: [backend]
     healthcheck:
@@ -96,8 +92,6 @@ services:
       CHART_CRON_MONTHLY: ${CHART_CRON_MONTHLY:-30 0 1 * *}
       CHART_TIMEZONE: ${CHART_TIMEZONE:-Asia/Seoul}
       CHART_MIN_VOTES: ${CHART_MIN_VOTES:-3}
-    volumes:
-      - ./certs:/certs:ro
     depends_on: *db-deps
     networks: [backend]
     healthcheck:
@@ -108,7 +102,9 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  # SSH 터널(배스천 경유) → RDS. 키와 known_hosts 는 읽기 전용으로 이 컨테이너에만 마운트한다
+  # SSH 터널(배스천 경유) → RDS. 개인키는 읽기 전용으로 이 컨테이너에만 마운트한다
+  #   SSH_TUNNEL_KEY_PATH 가 비어 있으면 아래 기본값(존재하지 않는 경로) 때문에 기동 시 빠진 변수가 드러난다
+  #   배스천 호스트키는 db-tunnel-ssh 볼륨에 첫 연결 때 저장되고 이후 검증된다
   db-tunnel:
     profiles: [tunnel]
     build: ./db-tunnel
@@ -121,13 +117,10 @@ services:
       RDS_PORT: ${RDS_PORT:-3306}
     volumes:
       - type: bind
-        source: ${SSH_TUNNEL_KEY_PATH:-./certs/ssh_tunnel_key}
+        source: ${SSH_TUNNEL_KEY_PATH:-./SSH_TUNNEL_KEY_PATH-not-set}
         target: /run/secrets/ssh_tunnel_key
         read_only: true
-      - type: bind
-        source: ${SSH_KNOWN_HOSTS_PATH:-./certs/known_hosts}
-        target: /run/secrets/known_hosts
-        read_only: true
+      - db-tunnel-ssh:/home/tunnel/.ssh
     networks: [backend]
     healthcheck:
       test: ["CMD-SHELL", "netstat -ltn | grep -q ':3306 '"]
@@ -168,3 +161,4 @@ networks:
 
 volumes:
   db-local-data: {}
+  db-tunnel-ssh: {}

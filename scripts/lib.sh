@@ -6,7 +6,7 @@ ENV_FILE="$ROOT_DIR/.env"
 
 die() { echo "오류: $*" >&2; exit 1; }
 
-[ -f "$ENV_FILE" ] || die ".env 가 없습니다. cp .env.example .env 후 값을 채우세요."
+[ -f "$ENV_FILE" ] || die ".env 가 없습니다. 프로젝트 루트에 .env 를 만들고 값을 채우세요(변수 목록: RFP.md 4장)."
 
 # env_get KEY [기본값] — .env 에서 마지막 KEY= 줄의 값을 읽는다(양끝 따옴표 제거)
 env_get() {

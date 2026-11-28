@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 호스트(내 PC)에서 RDS로 가는 SSH 터널을 연다. MySQL Workbench 같은 GUI 도구로 붙을 때 쓴다.
-#   접속: 127.0.0.1:<TUNNEL_LOCAL_PORT>, TLS CA 검증만(호스트명 검증 불가)
+#   접속: 127.0.0.1:<TUNNEL_LOCAL_PORT>, SSL 사용 안 함
 # 컨테이너(api, catalog)는 이 터널이 아니라 compose 의 db-tunnel 서비스를 쓴다.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"

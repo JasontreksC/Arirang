@@ -1,24 +1,13 @@
-import fs from 'node:fs';
 import mysql from 'mysql2/promise';
 import { config } from '../config.js';
 
-function sslOptions() {
-  if (!config.db.ssl) return undefined;
-  if (!config.db.sslCaPath) {
-    throw new Error('DB_SSL=true 이면 DB_SSL_CA_PATH 가 필요합니다');
-  }
-  // SSH 터널을 거치면 접속 호스트명(db-tunnel)이 RDS 인증서 이름과 달라 호스트명 검증은 하지 않는다.
-  // 대신 RDS CA 체인 검증(rejectUnauthorized)으로 상대가 RDS 인증서를 가졌는지 확인한다.
-  return { ca: fs.readFileSync(config.db.sslCaPath, 'utf8'), rejectUnauthorized: true };
-}
-
+// MVP 단계에서는 DB 접속에 TLS를 쓰지 않는다(RFP 0장). 로컬 PC는 SSH 터널이 PC→배스천 구간을 암호화한다.
 export const pool = mysql.createPool({
   host: config.db.host,
   port: config.db.port,
   user: config.db.user,
   password: config.db.password,
   database: config.db.database,
-  ssl: sslOptions(),
   charset: 'UTF8MB4_0900_AI_CI',
   timezone: config.db.timezone,
   connectTimeout: 5000,

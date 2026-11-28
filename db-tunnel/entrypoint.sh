@@ -9,9 +9,10 @@ SSH_TUNNEL_PORT="${SSH_TUNNEL_PORT:-22}"
 RDS_PORT="${RDS_PORT:-3306}"
 
 KEY_SRC=/run/secrets/ssh_tunnel_key
-KNOWN_HOSTS=/run/secrets/known_hosts
+# 배스천 호스트키 저장소(named volume). 첫 연결 때 등록하고, 이후 키가 바뀌면 연결을 거부한다(DBeaver와 같은 방식).
+# 배스천을 새로 만들어 키가 바뀌었다면: docker volume rm arirang_db-tunnel-ssh
+KNOWN_HOSTS=/home/tunnel/.ssh/known_hosts
 [ -r "$KEY_SRC" ] || { echo "[db-tunnel] 개인키를 읽을 수 없습니다(SSH_TUNNEL_KEY_PATH 확인)" >&2; exit 1; }
-[ -r "$KNOWN_HOSTS" ] || { echo "[db-tunnel] known_hosts 를 읽을 수 없습니다(SSH_KNOWN_HOSTS_PATH 확인)" >&2; exit 1; }
 
 # 바인드 마운트 파일은 권한이 느슨하게 보여 ssh 가 키를 거부할 수 있으므로 0600 사본을 쓴다
 umask 077
@@ -24,7 +25,7 @@ export AUTOSSH_GATETIME=0
 exec autossh -M 0 -N -T \
   -o ExitOnForwardFailure=yes \
   -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-  -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
+  -o StrictHostKeyChecking=accept-new -o UpdateHostKeys=no \
   -o UserKnownHostsFile="$KNOWN_HOSTS" -o GlobalKnownHostsFile=/dev/null \
   -o IdentitiesOnly=yes -o BatchMode=yes -o GatewayPorts=yes \
   -i /tmp/id_tunnel -p "$SSH_TUNNEL_PORT" \

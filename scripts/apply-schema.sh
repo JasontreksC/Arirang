@@ -2,7 +2,8 @@
 # RDS에 db/schema(01~04)와 기본 시드를 순서대로 적용한다.
 # 왜: 팀원 PC에 mysql 클라이언트가 없어도 되도록 mysql 컨테이너를 쓰고,
 #     DB_HOST=db-tunnel 이면 compose 의 SSH 터널 컨테이너를 거쳐 접속한다.
-# 관리자 비밀번호는 실행할 때 입력받고 디스크에는 임시 옵션 파일(0600)로만 잠깐 둔다.
+# 관리자 계정은 .env 의 DB_ADMIN_USER / DB_ADMIN_PASSWORD 를 쓴다(컨테이너에는 넘기지 않는다).
+# 비밀번호가 프로세스 인자에 보이지 않도록 임시 옵션 파일(0600)로 mysql 에 전달하고 끝나면 지운다.
 #
 # 사용: scripts/apply-schema.sh            # 전체 적용(최초 1회)
 #       scripts/apply-schema.sh 02 03 04   # 트리거/프로시저/권한만 다시 적용
@@ -14,9 +15,8 @@ MYSQL_IMAGE="mysql:8.4"
 
 DB_HOST="$(env_require DB_HOST)"
 DB_PORT="$(env_get DB_PORT 3306)"
-DB_SSL="$(env_get DB_SSL true)"
-DB_SSL_CA_PATH="$(env_get DB_SSL_CA_PATH /certs/global-bundle.pem)"
 DB_ADMIN_USER="$(env_require DB_ADMIN_USER)"
+DB_ADMIN_PASSWORD="$(env_require DB_ADMIN_PASSWORD)"
 API_DB_PASSWORD="$(env_require API_DB_PASSWORD)"
 CATALOG_DB_PASSWORD="$(env_require CATALOG_DB_PASSWORD)"
 check_password_chars API_DB_PASSWORD "$API_DB_PASSWORD"
@@ -44,19 +44,14 @@ if [ "$DB_HOST" = "db-tunnel" ]; then
   DOCKER_NET_ARGS=(--network arirang_backend)
 fi
 
-SSL_ARGS=(--ssl-mode=DISABLED)
-if [ "$DB_SSL" = "true" ]; then
-  [ -f "certs/$(basename "$DB_SSL_CA_PATH")" ] || die "certs/$(basename "$DB_SSL_CA_PATH") 가 없습니다(certs/README.md 참고)"
-  # 터널을 거치면 접속 호스트명이 RDS 엔드포인트와 달라 VERIFY_IDENTITY 는 쓸 수 없다. CA 체인은 검증한다.
-  SSL_ARGS=(--ssl-mode=VERIFY_CA "--ssl-ca=$DB_SSL_CA_PATH")
-fi
-
-read -rs -p "RDS 관리자($DB_ADMIN_USER) 비밀번호: " ADMIN_PW; echo
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 umask 077
-printf '[client]\npassword="%s"\n' "$ADMIN_PW" > "$TMP_DIR/admin.cnf"
-unset ADMIN_PW
+# 옵션 파일의 큰따옴표 값 안에서는 \ 와 " 를 이스케이프해야 특수문자 비밀번호도 그대로 전달된다
+ADMIN_PW_ESCAPED="${DB_ADMIN_PASSWORD//\\/\\\\}"
+ADMIN_PW_ESCAPED="${ADMIN_PW_ESCAPED//\"/\\\"}"
+printf '[client]\npassword="%s"\n' "$ADMIN_PW_ESCAPED" > "$TMP_DIR/admin.cnf"
+unset DB_ADMIN_PASSWORD ADMIN_PW_ESCAPED
 
 render() {
   sed -e "s|<API_DB_PASSWORD>|${API_DB_PASSWORD}|g" \
@@ -66,11 +61,10 @@ render() {
 echo "▶ 적용: ${FILES[*]}"
 for f in "${FILES[@]}"; do render "$f"; echo; done | docker run --rm -i \
   ${DOCKER_NET_ARGS[@]+"${DOCKER_NET_ARGS[@]}"} \
-  -v "$ROOT_DIR/certs:/certs:ro" \
   -v "$TMP_DIR/admin.cnf:/run/admin.cnf:ro" \
   "$MYSQL_IMAGE" \
   mysql --defaults-extra-file=/run/admin.cnf \
-        -h "$DB_HOST" -P "$DB_PORT" -u "$DB_ADMIN_USER" "${SSL_ARGS[@]}" \
+        -h "$DB_HOST" -P "$DB_PORT" -u "$DB_ADMIN_USER" --ssl-mode=DISABLED --get-server-public-key \
         --default-character-set=utf8mb4
 
 echo "✔ 완료"

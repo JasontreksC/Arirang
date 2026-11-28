@@ -23,7 +23,7 @@
 
 ## 4. 폴더 구조 규칙
 ```
-compose.yaml / .env.example
+compose.yaml / .env(Git 제외, 직접 작성)
 gateway/    nginx.conf, Dockerfile
 frontend/   src/, Dockerfile
 services/api/      src/{routes,services,db,middleware}, Dockerfile
@@ -33,7 +33,6 @@ db/schema/  01_schema.sql 02_triggers.sql 03_chart.sql 04_grants.sql   # 번호 
 db/seed/    genres.sql, seed_tracks.csv, demo_reviews.*
 db/local/   db-local 최초 기동 스크립트(init.sh)
 scripts/    apply-schema.sh, db-tunnel.sh, lib.sh
-certs/      RDS CA 번들(README 외 커밋 금지)
 docs/       ERD, 보고서 자료
 ```
 - api/catalog의 `config.js`, `db/pool.js`는 서비스 간 import 금지 규칙 때문에 각자 복사본을 둔다. 한쪽을 고치면 다른 쪽도 맞춘다.
@@ -60,10 +59,10 @@ docs/       ERD, 보고서 자료
 - 화면 푸터에 데이터 출처를 표기한다.
 
 ## 7. 환경변수와 비밀 취급
-- 비밀(`DB 비밀번호, JWT_SECRET, INTERNAL_API_TOKEN` 등)은 **`.env`에만** 둔다. `.env`는 `.gitignore`. 레포에는 값이 비어 있는 `.env.example`만 커밋한다.
+- 비밀(`DB 비밀번호, JWT_SECRET, INTERNAL_API_TOKEN` 등)은 **`.env`에만** 둔다. `.env`는 `.gitignore`이며 템플릿 파일은 두지 않는다. 변수를 추가·삭제하면 `.env`를 직접 고치고 RFP 4장의 환경변수 목록을 함께 갱신한다. `DB_ADMIN_PASSWORD`는 `scripts/apply-schema.sh`만 쓰고 컨테이너에 넘기지 않는다.
 - 코드, Dockerfile, compose, SQL, 로그, 문서, 커밋 메시지에 비밀·RDS 엔드포인트 전체 주소·IP 허용 목록을 쓰지 않는다. SQL의 계정 생성문은 `<API_DB_PASSWORD>` 같은 자리표시자만 쓴다.
 - 커밋 전 `git status`/`git diff --staged`로 `.env`, `*.pem`, 키 파일이 포함되지 않았는지 확인한다.
-- RDS 접속은 TLS(`DB_SSL=true`, RDS CA 번들). 보안그룹은 필요한 출처만 허용(0.0.0.0/0 금지).
+- RDS 접속은 SSH 터널(배스천) 경유, 서비스별 계정·비밀번호 인증. MVP 단계에서는 DB 접속 TLS를 쓰지 않는다(RFP 0장). 보안그룹은 필요한 출처만 허용(0.0.0.0/0 금지).
 - 비밀번호는 bcrypt 또는 argon2 해시, 쿠키는 `httpOnly`, `sameSite=lax`, HTTPS 환경에서 `secure`.
 - 에이전트는 사용자 확인 없이 AWS 리소스(RDS/EC2)를 생성·삭제하거나 외부로 데이터를 전송하지 않는다.
 
@@ -83,16 +82,15 @@ docs/       ERD, 보고서 자료
 
 ## 10. 실행·테스트 명령
 ```bash
-cp .env.example .env
-scripts/apply-schema.sh                       # RDS에 스키마 적용(최초 1회, 관리자 비밀번호 입력)
+# .env 는 프로젝트 루트에 직접 작성(변수 목록: RFP 4장)
+scripts/apply-schema.sh                       # RDS에 스키마 적용(최초 1회, .env 의 DB_ADMIN_* 사용)
 scripts/apply-schema.sh 02 03 04              # 트리거/프로시저/권한만 재적용
 docker compose up --build                     # 전체 기동 (.env 의 COMPOSE_PROFILES: tunnel | local-db)
 docker compose logs -f api catalog db-tunnel  # 로그
 curl localhost/api/healthz                    # {"status":"ok","db":"ok"} 이어야 함
 docker compose down                           # 종료 (local-db 데이터까지 지우려면 -v)
 ```
-- DB 접속 경로는 `.env`만으로 바꾼다: 로컬 PC=`tunnel`(`DB_HOST=db-tunnel`), RDS 없이 개발=`local-db`(`DB_HOST=db-local`, `DB_SSL=false`), EC2=프로필 비움(`DB_HOST=<RDS 엔드포인트>`).
-- 터널 경유 TLS는 CA 체인만 검증한다(접속 호스트명이 RDS 인증서 이름과 달라 호스트명 검증 불가).
+- DB 접속 경로는 `.env`만으로 바꾼다: 로컬 PC=`tunnel`(`DB_HOST=db-tunnel`), RDS 없이 개발=`local-db`(`DB_HOST=db-local`), EC2=프로필 비움(`DB_HOST=<RDS 엔드포인트>`).
 
 ## 11. 하지 말아야 할 것
 - ORM 도입, 앱 코드에서 평균/집계 직접 갱신(트리거·프로시저 우회)

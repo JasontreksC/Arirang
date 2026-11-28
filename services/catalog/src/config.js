@@ -29,8 +29,6 @@ export const config = Object.freeze({
     database: required('DB_NAME'),
     user: required('DB_USER'),
     password: required('DB_PASSWORD'),
-    ssl: bool('DB_SSL', true),
-    sslCaPath: process.env.DB_SSL_CA_PATH,
     timezone: process.env.DB_TIMEZONE ?? '+09:00',
   }),
   internalToken: required('INTERNAL_API_TOKEN'),

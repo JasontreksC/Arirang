@@ -29,8 +29,8 @@ flowchart TB
   GW -->|"/"| FE
   GW -->|"/api/*"| API
   API -->|"내부 HTTP (/internal/*)"| CAT
-  API -->|"3306 TLS"| RDS[("AWS RDS MySQL<br/>컨테이너 아님")]
-  CAT -->|"3306 TLS"| RDS
+  API -->|"3306 (SSH 터널 경유)"| RDS[("AWS RDS MySQL<br/>컨테이너 아님")]
+  CAT -->|"3306 (SSH 터널 경유)"| RDS
   CAT -->|"HTTPS"| MB["MusicBrainz API"]
   CAT -->|"HTTPS"| CAA["Cover Art Archive"]
   CAT -->|"HTTPS"| IT["iTunes Search API"]
@@ -56,7 +56,7 @@ Node.js(최신 LTS) · Express · mysql2 · React · Vite · TypeScript · Nginx
 ```
 arirang/
 ├─ compose.yaml
-├─ .env.example              # 키만, 비밀 값은 비움 (.env 는 Git 제외)
+├─ .env                      # 설정·비밀 값 (Git 제외, 직접 작성 — 변수 목록은 RFP 4장)
 ├─ README.md  RFP.md  AGENTS.md
 ├─ gateway/                  # nginx.conf + Dockerfile
 ├─ frontend/                 # React(Vite) + Dockerfile(멀티 스테이지 → nginx)
@@ -69,32 +69,32 @@ arirang/
 │  ├─ seed/                  # 장르, 시드 곡 목록(CSV), 데모 리뷰 생성
 │  └─ local/                 # db-local 최초 기동 스크립트
 ├─ scripts/                  # apply-schema.sh(RDS 스키마 적용), db-tunnel.sh(호스트 터널)
-├─ certs/                    # RDS CA 번들 (README 외 Git 제외)
 └─ docs/                     # ERD, 보고서 자료
 ```
 
 ## 실행 방법
-사전 준비: Docker + Docker Compose, AWS RDS MySQL 인스턴스, RDS에 닿는 SSH 배스천(EC2), RDS CA 번들.
+사전 준비: Docker + Docker Compose, AWS RDS MySQL 인스턴스, RDS에 닿는 SSH 배스천(EC2).
 
-로컬 PC는 **SSH 터널**로 RDS에 접속한다. compose의 `db-tunnel` 컨테이너(프로필 `tunnel`)가 배스천을 거쳐 RDS로 포워딩하고, api/catalog는 `DB_HOST=db-tunnel`로 붙는다. TLS는 터널 안에서도 RDS까지 유지된다.
+로컬 PC는 **SSH 터널**로 RDS에 접속한다. compose의 `db-tunnel` 컨테이너(프로필 `tunnel`)가 배스천을 거쳐 RDS로 포워딩하고, api/catalog는 `DB_HOST=db-tunnel`로 붙는다. DB 인증은 서비스별 계정·비밀번호로 하며, MVP 단계에서는 DB 접속에 TLS를 쓰지 않는다(RFP 0장).
 
 ```bash
-cp .env.example .env       # SSH_TUNNEL_*, RDS_HOST, DB 비밀번호, JWT_SECRET 등 채우기
-curl -fsSo certs/global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
-ssh -i <키> <user>@<배스천>  # 최초 1회: 배스천 호스트키를 known_hosts 에 등록
-# 1) RDS에 스키마 적용(최초 1회, 관리자 비밀번호 입력) — 01~04 + 장르 시드
+# 0) 프로젝트 루트의 .env 작성: SSH_TUNNEL_*, RDS_HOST, DB 계정·비밀번호, DB_ADMIN_*, JWT_SECRET 등
+# 1) RDS에 스키마 적용(최초 1회, .env 의 DB_ADMIN_USER/DB_ADMIN_PASSWORD 사용) — 01~04 + 장르 시드
 scripts/apply-schema.sh
 # 2) 전체 기동
 docker compose up --build
 # 접속: http://localhost  (헬스체크: /healthz, /api/healthz)
 ```
 
-- RDS 파라미터 그룹: 바이너리 로그가 켜진 RDS는 트리거 생성에 `log_bin_trust_function_creators=1`이 필요하다.
+- RDS 파라미터 그룹: 바이너리 로그가 켜진 RDS는 트리거 생성에 `log_bin_trust_function_creators=1`이 필요하다(사용자 지정 그룹 `rds-pmgr-arirang`에 설정됨).
+- mysql CLI로 서비스 계정에 접속할 때는 `--get-server-public-key`를 붙인다. TLS 없이 `caching_sha2_password` 인증을 하려면 서버 공개키가 필요하다(앱의 mysql2는 자동 처리).
 - 배스천 sshd는 `AllowTcpForwarding yes`여야 한다(Amazon Linux 기본값).
+- SSH 설정은 DBeaver의 SSH 탭과 같다: `SSH_TUNNEL_HOST`=Host, `SSH_TUNNEL_PORT`=Port, `SSH_TUNNEL_USER`=User Name, `SSH_TUNNEL_KEY_PATH`=Private Key 파일 경로(패스프레이즈 없는 키).
+- 배스천 호스트키는 첫 연결 때 `db-tunnel-ssh` 볼륨에 저장되고 이후 바뀌면 거부된다. 배스천을 새로 만들어 키가 바뀌었다면 `docker compose down` 후 `docker volume rm arirang_db-tunnel-ssh`.
 - GUI 도구(Workbench 등)로 붙을 때: `scripts/db-tunnel.sh` → `127.0.0.1:3307`(`TUNNEL_LOCAL_PORT`).
 - 트리거/프로시저만 다시 적용: `scripts/apply-schema.sh 02 03 04`.
 
-로컬 MySQL 컨테이너로 개발하려면(선택): `.env`에서 `COMPOSE_PROFILES=local-db`, `DB_HOST=db-local`, `DB_SSL=false`, `LOCAL_DB_ROOT_PASSWORD` 설정 후 `docker compose up --build`. 최초 기동 때 스키마·권한·장르 시드가 자동 적용된다(`db/local/init.sh`).
+로컬 MySQL 컨테이너로 개발하려면(선택): `.env`에서 `COMPOSE_PROFILES=local-db`, `DB_HOST=db-local`, `LOCAL_DB_ROOT_PASSWORD` 설정 후 `docker compose up --build`. 최초 기동 때 스키마·권한·장르 시드가 자동 적용된다(`db/local/init.sh`).
 
 AWS EC2 배포: 같은 compose 파일 사용 — EC2에 Docker 설치 → 레포 clone → 서버에서 `.env` 작성 → RDS 보안그룹에 EC2 보안그룹 허용 → `docker compose up -d --build`. 자세한 내용은 RFP.md 4장(SYS-08)과 Drive의 시스템 아키텍처 설계서 참고.
 
