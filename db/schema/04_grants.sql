@@ -2,16 +2,17 @@
 -- 04_grants.sql — 서비스별 DB 계정과 최소 권한
 -- <API_DB_PASSWORD>, <CATALOG_DB_PASSWORD> 는 자리표시자다. 실제 값은 적지 않는다.
 --   scripts/apply-schema.sh(RDS)와 db/local/init.sh(로컬)가 .env 값으로 치환해 실행한다.
--- REQUIRE SSL: RDS에는 TLS로만 접속하게 강제한다(로컬 컨테이너용 init.sh 는 이 구문을 뺀다).
+-- MVP 단계에서는 DB 접속에 TLS를 쓰지 않는다(RFP 0장). ALTER USER 의 REQUIRE NONE 은
+--   예전에 REQUIRE SSL 로 만든 계정을 다시 적용할 때 그 요구를 해제하기 위한 것이다.
 -- 트리거·프로시저·뷰는 DEFINER(스키마를 적용한 관리자) 권한으로 실행되므로,
 --   서비스 계정에는 track_stats, review_audit, chart_* 쓰기 권한을 주지 않는다.
 -- =====================================================================
 
-CREATE USER IF NOT EXISTS 'arirang_api'@'%'     IDENTIFIED BY '<API_DB_PASSWORD>'     REQUIRE SSL;
-CREATE USER IF NOT EXISTS 'arirang_catalog'@'%' IDENTIFIED BY '<CATALOG_DB_PASSWORD>' REQUIRE SSL;
+CREATE USER IF NOT EXISTS 'arirang_api'@'%'     IDENTIFIED BY '<API_DB_PASSWORD>';
+CREATE USER IF NOT EXISTS 'arirang_catalog'@'%' IDENTIFIED BY '<CATALOG_DB_PASSWORD>';
 -- 다시 적용할 때 비밀번호를 .env 와 맞춘다
-ALTER USER 'arirang_api'@'%'     IDENTIFIED BY '<API_DB_PASSWORD>'     REQUIRE SSL;
-ALTER USER 'arirang_catalog'@'%' IDENTIFIED BY '<CATALOG_DB_PASSWORD>' REQUIRE SSL;
+ALTER USER 'arirang_api'@'%'     IDENTIFIED BY '<API_DB_PASSWORD>'     REQUIRE NONE;
+ALTER USER 'arirang_catalog'@'%' IDENTIFIED BY '<CATALOG_DB_PASSWORD>' REQUIRE NONE;
 
 -- ---------------------------------------------------------------------
 -- api: 전체 읽기 + 회원/리뷰/좋아요 쓰기

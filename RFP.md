@@ -1,6 +1,16 @@
 # RFP — Arirang (한국 음악 리뷰·차트 사이트)
 
-문서 버전: v1 (2026-11-27) · 상태: 초안(팀 합의 후 갱신)
+문서 버전: v1.1 (2026-11-27) · 상태: **MVP 개발 단계**
+
+## 0. 현재 단계: MVP
+지금은 제출·발표에 필요한 핵심 흐름이 RDS 위에서 끝까지 동작하는 **MVP**를 만드는 단계다.
+- **MVP 범위**: 5장의 우선순위 **M(필수)** 기능과 10장 인수 기준 ①~⑥. S(권장)·C(여유 시)는 MVP 이후에 한다.
+- **완료 목표**: 12/04(금) 기능 동결 시점까지 M 기능 완성.
+- **MVP에서 단순화한 것**
+  - **DB 접속 TLS 미사용**: DB 인증은 계정·비밀번호로 한다. 로컬 PC→배스천 구간은 SSH 터널이 암호화하고, 배스천→RDS 구간은 VPC 내부 평문이다. 서비스 계정에 `REQUIRE SSL`을 걸지 않는다. 필요해지면 MVP 이후 다시 검토한다.
+- 진행 상황: compose 골격·헬스체크, SSH 터널 접속, DB 스키마 초안(테이블·트리거·뷰·프로시저·권한) 작성 완료(2026-11-27). **RDS(MySQL 8.4.11)에 스키마 적용 완료(2026-11-28)** — 이후 스키마 변경은 `db/migrations/NNN_*.sql`로 한다(AGENTS 5-6).
+- RDS 설정: 사용자 지정 파라미터 그룹 `rds-pmgr-arirang`에서 `log_bin_trust_function_creators=1`(바이너리 로그가 켜진 RDS에서 트리거 생성에 필요). `require_secure_transport=0`.
+- 인증: 계정은 MySQL 8.4 기본 `caching_sha2_password`. TLS가 없으므로 클라이언트는 서버 RSA 공개키로 비밀번호를 암호화해 보낸다(mysql2는 자동, mysql CLI는 `--get-server-public-key`).
 
 ## 1. 배경과 목적
 국내 음원 차트는 재생·다운로드 수 중심이다. Arirang은 사용자 **평점·리뷰 기반의 별도 차트**를 제공해 작품 단위 평가와 취향 기반 발견을 돕는다. 본 프로젝트는 데이터베이스 과목 팀 과제로, **DB 활용(AWS RDS MySQL)** 이 핵심 평가 요소다.
@@ -26,11 +36,11 @@
 | SYS-06 | 서비스별 DB 계정(최소 권한). 하나의 RDS를 공유하되 테이블 소유권 분리(api: 회원/리뷰, catalog: 카탈로그) |
 | SYS-07 | 각 서비스 `/healthz` 및 컨테이너 헬스체크, 로그는 stdout |
 | SYS-08 | 배포: 로컬(`docker compose up --build`) 또는 AWS EC2(Docker + Compose, RDS 보안그룹에 EC2 허용) |
-| SYS-09 | 로컬 PC → RDS 접속은 SSH 터널: `db-tunnel` 컨테이너(프로필 `tunnel`)가 배스천을 거쳐 포워딩, 터널 안에서도 TLS 유지. 호스트키 엄격 검증 |
+| SYS-09 | 로컬 PC → RDS 접속은 SSH 터널: `db-tunnel` 컨테이너(프로필 `tunnel`)가 배스천을 거쳐 포워딩. 배스천 호스트키는 첫 연결 때 등록하고 이후 바뀌면 거부(DBeaver와 같은 방식). DB 접속 자체는 TLS 없이 계정·비밀번호 인증(MVP) |
 
-환경변수(키만, 상세는 `.env.example`):
-- 공통·DB: `NODE_ENV, COMPOSE_PROFILES, GATEWAY_HTTP_PORT, DB_HOST, DB_PORT, DB_NAME, DB_SSL, DB_SSL_CA_PATH, DB_TIMEZONE, API_DB_USER, API_DB_PASSWORD, CATALOG_DB_USER, CATALOG_DB_PASSWORD, DB_ADMIN_USER`
-- SSH 터널: `SSH_TUNNEL_HOST, SSH_TUNNEL_PORT, SSH_TUNNEL_USER, SSH_TUNNEL_KEY_PATH, SSH_KNOWN_HOSTS_PATH, RDS_HOST, RDS_PORT, TUNNEL_LOCAL_PORT`
+환경변수(키만, 값은 프로젝트 루트 `.env`에 직접 작성. `.env`는 Git 제외):
+- 공통·DB: `NODE_ENV, COMPOSE_PROFILES, GATEWAY_HTTP_PORT, DB_HOST, DB_PORT, DB_NAME, DB_TIMEZONE, API_DB_USER, API_DB_PASSWORD, CATALOG_DB_USER, CATALOG_DB_PASSWORD, DB_ADMIN_USER, DB_ADMIN_PASSWORD`(스키마 적용 스크립트 전용, 컨테이너에 전달하지 않음)
+- SSH 터널: `SSH_TUNNEL_HOST, SSH_TUNNEL_PORT, SSH_TUNNEL_USER, SSH_TUNNEL_KEY_PATH, RDS_HOST, RDS_PORT, TUNNEL_LOCAL_PORT`
 - 앱: `JWT_SECRET, COOKIE_SECURE, INTERNAL_API_TOKEN, CATALOG_URL, MB_USER_AGENT, MB_MIN_INTERVAL_MS, ITUNES_ENABLED, MANIADB_ENABLED, CHART_CRON_DAILY, CHART_CRON_WEEKLY, CHART_CRON_MONTHLY, CHART_TIMEZONE, CHART_MIN_VOTES, LOCAL_DB_ROOT_PASSWORD, VITE_API_BASE`
 
 ## 5. 기능 요구사항
@@ -65,7 +75,7 @@
 - 차트 점수: `score = (v/(v+m))·R + (m/(v+m))·C` (R: 기간 내 곡 평균, v: 기간 내 리뷰 수, C: 기간 내 전체 평균, m: 최소 신뢰 리뷰 수, 기본 3)
 - 검색: `FULLTEXT ... WITH PARSER ngram`(한글 부분 검색)
 - 인덱스: reviews(track_id, created_at), reviews(created_at) 등 — EXPLAIN으로 검증해 보고서에 기록
-- 권한: api/catalog 계정 분리 + GRANT(api는 컬럼 단위 INSERT/UPDATE, catalog는 회원·리뷰 접근 불가, `REQUIRE SSL`), 트리거/프로시저는 definer 권한으로 실행
+- 권한: api/catalog 계정 분리 + GRANT(api는 컬럼 단위 INSERT/UPDATE, catalog는 회원·리뷰 접근 불가), 트리거/프로시저는 definer 권한으로 실행
 - 시간: 앱 세션 `time_zone='+09:00'`, 차트 기간 경계는 KST 자정
 - 문자셋 utf8mb4
 
@@ -83,7 +93,7 @@
 연동 원칙: ① 사용자 요청 경로에서 외부 API 직접 호출 금지(DB 우선, 없을 때만 catalog 큐 사용) ② MusicBrainz 호출 평균 1 req/s 이하 + 지수 백오프 재시도 ③ 커버는 URL만 저장(파일 복사 저장 지양) ④ 푸터에 출처 표기 ⑤ 외부 API가 죽어도 적재된 DB로 서비스 동작
 
 ## 8. 비기능 요구사항
-- 보안: 비밀번호 해시, 모든 SQL 파라미터 바인딩, 비밀은 `.env`(Git 제외), RDS TLS, 보안그룹 최소 허용(0.0.0.0/0 금지)
+- 보안: 비밀번호 해시, 모든 SQL 파라미터 바인딩, 비밀은 `.env`(Git 제외), RDS는 퍼블릭 접근 없이 SSH 터널(배스천)로만 접속, 보안그룹 최소 허용(0.0.0.0/0 금지). DB 접속 TLS는 MVP 범위에서 제외(0장)
 - 성능: 차트·곡 상세 조회 일반 부하에서 1초 이내 목표, 주요 쿼리 인덱스 사용 확인
 - 이식성: 로컬과 EC2에서 동일 compose
 - 데이터: 데모용 더미 리뷰는 실제 데이터와 구분(시드 스크립트로만 생성)

@@ -1,6 +1,6 @@
 #!/bin/bash
 # db-local 컨테이너 최초 기동 시 실행된다(/docker-entrypoint-initdb.d).
-# 왜: 04_grants.sql 의 비밀번호 자리표시자를 .env 값으로 바꾸고, 로컬은 TLS 없이 붙으므로 REQUIRE SSL 을 뺀다.
+# 왜: 04_grants.sql 의 비밀번호 자리표시자를 .env 값으로 바꿔 서비스 계정을 만든다.
 set -euo pipefail
 
 : "${API_DB_PASSWORD:?API_DB_PASSWORD 가 비어 있습니다}"
@@ -23,7 +23,6 @@ run_sql < /schema/02_triggers.sql
 run_sql < /schema/03_chart.sql
 sed -e "s|<API_DB_PASSWORD>|${API_DB_PASSWORD}|g" \
     -e "s|<CATALOG_DB_PASSWORD>|${CATALOG_DB_PASSWORD}|g" \
-    -e "s| REQUIRE SSL;|;|g" \
     /schema/04_grants.sql | run_sql
 run_sql < /seed/genres.sql
 echo "[db-local] 완료"
