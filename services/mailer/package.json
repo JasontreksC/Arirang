@@ -1,0 +1,19 @@
+{
+  "name": "arirang-mailer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Arirang 메일 발송. Resend 호출은 이 서비스만 한다",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  }
+}
