@@ -1,0 +1,87 @@
+/* 색·재질·간격을 변수로만 둔다. 다크가 기본이고, 라이트는 같은 이름을 갈아끼운다. */
+:root {
+  color-scheme: dark;
+  --font: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  --bg: #09080d;
+  --bg-elev: #14131c;
+  --fg: #f6f3ee;
+  --muted: #c4becc;
+  --faint: #a39cb0;
+  --accent: #ff4d6d;
+  --accent-text: #ff9aab;
+  --accent-fg: #2a0a12;
+  --accent-2: #f0b45a;
+  --accent-soft: rgba(255, 77, 109, 0.16);
+  --good: #5ee0a0;
+  --bad: #ffb0aa;
+  --bad-bg: rgba(255, 90, 96, 0.14);
+  --up: #ff7a90;
+  --down: #a9c6ff;
+  --line: rgba(255, 255, 255, 0.12);
+  --glass-bg: rgba(14, 12, 20, 0.8);
+  --glass-stroke: rgba(255, 255, 255, 0.18);
+  --glass-highlight: rgba(255, 255, 255, 0.42);
+  --glass-shadow: rgba(0, 0, 0, 0.4);
+  --surface: rgba(18, 16, 26, 0.94);
+  --surface-2: rgba(255, 255, 255, 0.06);
+  --surface-hover: rgba(255, 255, 255, 0.05);
+  --field: rgba(255, 255, 255, 0.05);
+  --focus: #ffd6e0;
+  --cover-ring: rgba(255, 255, 255, 0.2);
+  --shadow-cover: 0 14px 34px rgba(0, 0, 0, 0.4);
+  --shadow-cover-lg: 0 22px 50px rgba(0, 0, 0, 0.55);
+  --radius-sm: 12px;
+  --radius: 22px;
+  --radius-lg: 28px;
+  --wash-a: #6e2842;
+  --wash-b: #24325f;
+  --wash-c: #8a5a1e;
+  --header-offset: 12px;
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f3eee6;
+    --bg-elev: #fffdfb;
+    --fg: #1b1420;
+    --muted: #534b5c;
+    --faint: #6b6274;
+    --accent: #c01048;
+    --accent-text: #9a123c;
+    --accent-fg: #ffffff;
+    --accent-2: #8a4b00;
+    --accent-soft: rgba(192, 16, 72, 0.1);
+    --good: #0c7a44;
+    --bad: #a61f28;
+    --bad-bg: rgba(166, 31, 40, 0.08);
+    --up: #b01040;
+    --down: #1a4b96;
+    --line: rgba(40, 24, 32, 0.12);
+    --glass-bg: rgba(255, 252, 248, 0.78);
+    --glass-stroke: rgba(255, 255, 255, 0.92);
+    --glass-highlight: rgba(255, 255, 255, 1);
+    --glass-shadow: rgba(70, 36, 48, 0.12);
+    --surface: rgba(255, 252, 248, 0.92);
+    --surface-2: rgba(28, 18, 24, 0.06);
+    --surface-hover: rgba(255, 255, 255, 0.8);
+    --field: rgba(255, 255, 255, 0.76);
+    --focus: #7a0c30;
+    --cover-ring: rgba(255, 255, 255, 0.8);
+    --shadow-cover: 0 14px 32px rgba(60, 30, 40, 0.14);
+    --shadow-cover-lg: 0 22px 44px rgba(60, 30, 40, 0.22);
+    --wash-a: #f3c5d0;
+    --wash-b: #d5def8;
+    --wash-c: #f6ddb4;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --glass-bg: var(--bg-elev);
+    --surface: var(--bg-elev);
+    --muted: var(--fg);
+    --line: var(--fg);
+  }
+}
