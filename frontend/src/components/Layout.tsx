@@ -24,7 +24,7 @@ export default function Layout() {
   };
 
   // 로그인 화면에서 회원가입으로 넘어가도 원래 돌아갈 곳은 유지한다
-  const onAuthPage = location.pathname === '/login' || location.pathname === '/signup';
+  const onAuthPage = ['/login', '/signup', '/verify', '/forgot'].includes(location.pathname);
   const authState = onAuthPage ? location.state : { from: location.pathname + location.search };
 
   const onLogout = async () => {

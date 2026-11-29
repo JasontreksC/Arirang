@@ -439,6 +439,16 @@ a.track-link:hover { text-decoration: underline; }
 .auth-shell { width: min(100%, 440px); margin-block: auto; padding: 28px 22px 24px; }
 .auth-form { display: grid; gap: 14px; }
 .auth-form .display { margin-bottom: 4px; }
+.auth-alt { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.code-boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.code-boxes input {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 800;
+  padding-inline: 0;
+}
 
 .skeleton-list { display: grid; gap: 8px; }
 .skeleton-row { height: 76px; border-radius: 18px; }

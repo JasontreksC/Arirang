@@ -55,7 +55,7 @@ export function useAuth(): AuthState {
 export function returnPath(state: unknown): string {
   if (typeof state === 'object' && state !== null) {
     const from = (state as { from?: unknown }).from;
-    if (typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && !/^\/(login|signup)\b/.test(from)) {
+    if (typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && !/^\/(login|signup|verify|forgot)\b/.test(from)) {
       return from;
     }
   }

@@ -1,14 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { returnPath, useAuth } from '../auth';
+import { savePending } from '../components/CodeInput';
 import { usePageWash } from '../components/Ambient';
 import ErrorBox from '../components/ErrorBox';
 import Glass from '../components/Glass';
 import { usePalette } from '../lib/usePalette';
 
 export default function SignupPage() {
-  const { setUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -24,9 +23,11 @@ export default function SignupPage() {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.signup({ email: email.trim(), password, nickname: nickname.trim() });
-      setUser(r.user);
-      navigate(returnPath(location.state), { replace: true });
+      const next = email.trim().toLowerCase();
+      const r = await api.signup({ email: next, password, nickname: nickname.trim() });
+      savePending('verify', next, r.retryAfterSec);
+      const prev = typeof location.state === 'object' && location.state ? location.state : {};
+      navigate('/verify', { replace: true, state: { ...prev, email: next, retryAfterSec: r.retryAfterSec } });
     } catch (err) {
       // 409 email_taken / nickname_taken, 400 validation_failed 는 서버 message·details 를 그대로 보여 준다
       setError(err);

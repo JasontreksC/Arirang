@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, ApiRequestError } from '../api';
 import { returnPath, useAuth } from '../auth';
 import { usePageWash } from '../components/Ambient';
 import ErrorBox from '../components/ErrorBox';
@@ -15,6 +15,10 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const notice =
+    typeof location.state === 'object' && location.state !== null && typeof (location.state as { notice?: unknown }).notice === 'string'
+      ? (location.state as { notice: string }).notice
+      : '';
   const palette = usePalette(null, '로그인');
   usePageWash(palette);
 
@@ -23,11 +27,17 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.login({ email: email.trim(), password });
+      const next = email.trim().toLowerCase();
+      const r = await api.login({ email: next, password });
       setUser(r.user);
       // 로그인 전에 보던 화면으로 돌아간다(기록이 없으면 /)
       navigate(returnPath(location.state), { replace: true });
     } catch (err) {
+      if (err instanceof ApiRequestError && err.body.error === 'email_unverified') {
+        const next = email.trim().toLowerCase();
+        navigate('/verify', { state: { ...(typeof location.state === 'object' && location.state ? location.state : {}), email: next } });
+        return;
+      }
       setError(err);
     } finally {
       setBusy(false);
@@ -52,12 +62,15 @@ export default function LoginPage() {
           required
         />
       </label>
+      {notice ? <p>{notice}</p> : null}
       <ErrorBox error={error} />
       <button type="submit" className="primary" disabled={busy}>
         {busy ? '로그인 중…' : '로그인'}
       </button>
-      <p className="muted">
-        계정이 없나요?{' '}
+      <p className="auth-alt muted">
+        <Link to="/forgot" state={location.state}>
+          비밀번호를 잊었나요?
+        </Link>
         <Link to="/signup" state={location.state} replace>
           회원가입
         </Link>

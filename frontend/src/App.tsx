@@ -5,10 +5,12 @@ import Glass from './components/Glass';
 import Layout from './components/Layout';
 import { usePalette } from './lib/usePalette';
 import ChartPage from './pages/ChartPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import LoginPage from './pages/LoginPage';
 import MyReviewsPage from './pages/MyReviewsPage';
 import SearchPage from './pages/SearchPage';
 import SignupPage from './pages/SignupPage';
+import VerifyPage from './pages/VerifyPage';
 import TrackPage from './pages/TrackPage';
 
 function NotFound() {
@@ -37,6 +39,8 @@ export default function App() {
               <Route path="search" element={<SearchPage />} />
               <Route path="login" element={<LoginPage />} />
               <Route path="signup" element={<SignupPage />} />
+              <Route path="verify" element={<VerifyPage />} />
+              <Route path="forgot" element={<ForgotPasswordPage />} />
               <Route path="me" element={<MyReviewsPage />} />
               <Route path="*" element={<NotFound />} />
             </Route>

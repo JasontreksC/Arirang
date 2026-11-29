@@ -116,6 +116,7 @@ const FIELD_LABELS: Record<string, string> = {
   rating: '평점',
   body: '본문',
   q: '검색어',
+  code: '코드',
 };
 
 // validation_failed 의 details 는 형태가 계약에 고정되어 있지 않아 흔한 모양을 모두 받아 문장 목록으로 바꾼다
@@ -150,17 +151,33 @@ export function errorDetails(e: unknown): string[] {
         for (const [k, v] of Object.entries(o.fieldErrors)) push(k, v);
       }
     } else {
-      for (const [k, v] of Object.entries(o)) push(k, v);
+      for (const [k, v] of Object.entries(o)) {
+        if (k === 'attemptsLeft' || k === 'retryAfterSec') continue;
+        push(k, v);
+      }
     }
   } else push(null, d);
   return out;
 }
 
+export function retryAfterSec(e: unknown): number | null {
+  if (!(e instanceof ApiRequestError) || typeof e.body.details !== 'object' || e.body.details === null) return null;
+  const value = (e.body.details as { retryAfterSec?: unknown }).retryAfterSec;
+  return typeof value === 'number' ? value : null;
+}
+
 export const api = {
-  // 인증
+  // 인증. 가입은 쿠키 없이 인증 코드 발송까지이고, 코드 확인 때 로그인된다.
   signup: (body: { email: string; password: string; nickname: string }) =>
-    json<{ user: User }>('/auth/signup', { method: 'POST', body }),
+    json<{ status: 'verification_required'; retryAfterSec: number }>('/auth/signup', { method: 'POST', body }),
+  verifyEmail: (body: { email: string; code: string }) => json<{ user: User }>('/auth/verify', { method: 'POST', body }),
+  resendVerification: (body: { email: string }) =>
+    json<{ status: 'accepted'; retryAfterSec: number }>('/auth/verify/resend', { method: 'POST', body }),
   login: (body: { email: string; password: string }) => json<{ user: User }>('/auth/login', { method: 'POST', body }),
+  forgotPassword: (body: { email: string }) =>
+    json<{ status: 'accepted'; retryAfterSec: number }>('/auth/password/forgot', { method: 'POST', body }),
+  resetPassword: (body: { email: string; code: string; password: string }) =>
+    json<{ status: 'reset' }>('/auth/password/reset', { method: 'POST', body }),
   logout: () => noContent('/auth/logout', { method: 'POST' }),
   me: (signal?: AbortSignal) => json<{ user: User }>('/auth/me', { signal }),
 
