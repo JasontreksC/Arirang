@@ -1,6 +1,6 @@
 -- =====================================================================
 -- 01_schema.sql — Arirang 테이블 정의 (MySQL 8.0+ / AWS RDS)
--- 적용 순서: 01_schema → 02_triggers → 03_chart → 04_grants (scripts/apply-schema.sh)
+-- 적용 순서: 01_schema → 02_triggers → 03_chart → 04_grants → 05_auth (scripts/apply-schema.sh)
 -- 데이터베이스 이름은 arirang 으로 고정한다(.env 의 DB_NAME 과 일치).
 -- 테이블은 최초 1회 생성용이다. 배포된 RDS 변경은 db/migrations/NNN_*.sql 로 한다.
 -- =====================================================================
@@ -128,6 +128,10 @@ CREATE TABLE users (
   nickname      VARCHAR(30)  NOT NULL,
   role          ENUM('user','admin') NOT NULL DEFAULT 'user',
   is_demo       BOOLEAN      NOT NULL DEFAULT FALSE COMMENT '시드 스크립트로 만든 데모 계정',
+  -- 미인증 회원도 이 테이블의 행이다. NULL 이면 인증 전이고, email UNIQUE 가 대기·완료를 함께 지킨다.
+  email_verified_at   DATETIME(3) NULL COMMENT '이메일 소유 확인 시각',
+  -- JWT pca(밀리초)와 비교한다. 비밀번호가 바뀌면 이전 쿠키는 거절된다.
+  password_changed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '비밀번호 변경 시각',
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
@@ -136,6 +140,47 @@ CREATE TABLE users (
   CONSTRAINT ck_users_email CHECK (email LIKE '%_@_%'),
   CONSTRAINT ck_users_nickname CHECK (CHAR_LENGTH(nickname) BETWEEN 2 AND 30)
 ) ENGINE=InnoDB COMMENT='회원';
+
+-- 이메일 인증·비밀번호 재설정 코드. 평문 코드는 저장하지 않고 HMAC-SHA256 hex 만 둔다.
+-- 발급·소비는 sp_issue_email_code / sp_consume_email_code (05_auth.sql) 만 수행한다.
+CREATE TABLE email_codes (
+  email_code_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id       BIGINT UNSIGNED NOT NULL,
+  purpose       ENUM('signup','password_reset') NOT NULL,
+  code_hash     CHAR(64) NOT NULL COMMENT 'HMAC-SHA256 hex',
+  expires_at    DATETIME(3) NOT NULL,
+  attempts      TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '틀린 횟수. 5 이면 더 받지 않는다',
+  consumed_at   DATETIME(3) NULL COMMENT '성공·만료·새 코드 발급으로 무효가 된 시각',
+  request_ip    VARCHAR(45) NULL COMMENT '발급 요청 IP. 시간당 발송 상한',
+  created_at    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (email_code_id),
+  KEY ix_email_codes_user_purpose_created (user_id, purpose, created_at),
+  KEY ix_email_codes_active (user_id, purpose, consumed_at, email_code_id),
+  KEY ix_email_codes_ip_created (request_ip, created_at),
+  CONSTRAINT fk_email_codes_user FOREIGN KEY (user_id)
+    REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT ck_email_codes_attempts CHECK (attempts <= 5),
+  CONSTRAINT ck_email_codes_hash CHECK (CHAR_LENGTH(code_hash) = 64),
+  CONSTRAINT ck_email_codes_expiry CHECK (expires_at > created_at)
+) ENGINE=InnoDB COMMENT='이메일 인증 코드';
+
+-- 발송 이력. 수신 주소는 마스킹만 남긴다. api 는 INSERT 만 한다.
+CREATE TABLE email_deliveries (
+  email_delivery_id   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id             BIGINT UNSIGNED NULL,
+  purpose             ENUM('signup','password_reset') NOT NULL,
+  recipient_masked    VARCHAR(255) NOT NULL COMMENT '마스킹된 수신 주소',
+  provider_message_id VARCHAR(128) NULL,
+  status              ENUM('sent','failed','dry_run') NOT NULL,
+  error_code          VARCHAR(64) NULL,
+  created_at          DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (email_delivery_id),
+  KEY ix_email_deliveries_user_purpose_created (user_id, purpose, created_at),
+  KEY ix_email_deliveries_created (created_at),
+  CONSTRAINT fk_email_deliveries_user FOREIGN KEY (user_id)
+    REFERENCES users (user_id) ON DELETE SET NULL,
+  CONSTRAINT ck_email_deliveries_mask CHECK (CHAR_LENGTH(recipient_masked) BETWEEN 3 AND 255)
+) ENGINE=InnoDB COMMENT='메일 발송 이력';
 
 -- 리뷰·평점. 1인 1곡 1리뷰, 평점 1~10 은 DB가 강제한다.
 -- FK가 RESTRICT 인 이유: MySQL은 FK CASCADE로 지워지는 행에 트리거를 실행하지 않으므로,

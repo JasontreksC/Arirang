@@ -14,11 +14,11 @@
 - 외부 API: MusicBrainz, Cover Art Archive(주), iTunes Search API(보조)
 
 ## 3. 아키텍처 규칙 (Docker Compose 마이크로서비스)
-- 서비스: `gateway`, `frontend`, `api`, `catalog` (+ 선택 `db-local`). **서비스마다 독립 Dockerfile과 의존성**을 가진다. 서비스 간 코드 import 금지(공유가 필요하면 HTTP 계약으로).
-- 네트워크: `edge`(gateway, frontend), `backend`(gateway, api, catalog, db-local). **호스트에 publish하는 포트는 gateway만**. 새 서비스를 추가할 때 `ports:` 대신 `expose:`를 쓴다.
-- 서비스 간 호출은 compose 서비스명(`http://api:4000`, `http://catalog:4001`). api→catalog는 `X-Internal-Token` 헤더 검증 필수. `/internal/*` 경로는 gateway로 라우팅하지 않는다.
+- 서비스: `gateway`, `frontend`, `api`, `catalog`, `mailer` (+ 선택 `db-local`). **서비스마다 독립 Dockerfile과 의존성**을 가진다. 서비스 간 코드 import 금지(공유가 필요하면 HTTP 계약으로).
+- 네트워크: `edge`(gateway, frontend), `backend`(gateway, api, catalog, mailer, db-local). **호스트에 publish하는 포트는 gateway만**. 새 서비스를 추가할 때 `ports:` 대신 `expose:`를 쓴다.
+- 서비스 간 호출은 compose 서비스명(`http://api:4000`, `http://catalog:4001`, `http://mailer:4002`). api→catalog 와 api→mailer 는 `X-Internal-Token` 헤더 검증 필수. `/internal/*` 경로는 gateway로 라우팅하지 않는다.
 - 모든 서비스는 `/healthz`와 compose `healthcheck`를 제공한다. 로그는 stdout.
-- 책임 경계: 외부 API 호출은 **catalog만** 한다. api는 외부 API를 직접 호출하지 않는다. 회원/리뷰 쓰기는 api, 카탈로그 쓰기는 catalog.
+- 책임 경계: 음악 메타데이터 외부 API 는 **catalog만**, 트랜잭션 메일(Resend)은 **mailer만** 호출한다. api 는 둘 다 직접 호출하지 않는다. 회원/리뷰 쓰기는 api, 카탈로그 쓰기는 catalog. `RESEND_API_KEY` 와 `RESEND_FROM` 은 mailer 에만 전달한다.
 - 설정은 환경변수로만 받는다(하드코딩 금지). 로컬/EC2 차이는 `.env` 값만으로 해결한다.
 
 ## 4. 폴더 구조 규칙
@@ -28,8 +28,9 @@ gateway/    nginx.conf, Dockerfile
 frontend/   src/, Dockerfile
 services/api/      src/{routes,services,db,middleware}, Dockerfile
 services/catalog/  src/{clients,jobs,routes,db,middleware}, Dockerfile
+services/mailer/   src/{routes,middleware}, Dockerfile   # Resend. gateway 로 라우팅하지 않음
 db-tunnel/  SSH 터널 사이드카(프로필 tunnel)
-db/schema/  01_schema.sql 02_triggers.sql 03_chart.sql 04_grants.sql   # 번호 순서로 적용
+db/schema/  01_schema.sql 02_triggers.sql 03_chart.sql 04_grants.sql 05_auth.sql  # 번호 순서로 적용
 db/seed/    genres.sql, seed_tracks.csv, demo_reviews.*
 db/local/   db-local 최초 기동 스크립트(init.sh)
 scripts/    apply-schema.sh, db-tunnel.sh, lib.sh
@@ -55,7 +56,8 @@ docs/       ERD, 보고서 자료
 - 커버 이미지는 Cover Art Archive/iTunes **URL만 저장**(파일 복사 저장 지양). 출처를 구분해 기록.
 - iTunes 이미지·미리듣기는 앨범 홍보 목적 범위에서만. 미리듣기는 저장 금지.
 - Deezer 등 약관상 DB 적재가 금지된 API를 쓰지 않는다. 새 API 도입 전 약관(무료 여부, 저장 허용, 레이트리밋)을 확인해 문서에 출처 URL과 함께 기록한다.
-- 사용자 요청 경로에서 외부 API를 동기 호출하지 않는다(DB 우선, 없을 때 catalog에 가져오기 요청).
+- 사용자 요청 경로에서 음악 외부 API를 동기 호출하지 않는다(DB 우선, 없을 때 catalog에 가져오기 요청). 인증 메일은 api 가 DB에 코드를 남긴 뒤 mailer 에 템플릿 id 만 보낸다.
+- Resend: 무료 한도·레이트리밋·발신 도메인 요건은 RFP 7장. 테스트 발송은 `*@resend.dev` 만 쓴다.
 - 화면 푸터에 데이터 출처를 표기한다.
 
 ## 7. 환경변수와 비밀 취급

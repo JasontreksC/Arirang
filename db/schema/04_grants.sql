@@ -23,6 +23,10 @@ GRANT SELECT ON arirang.* TO 'arirang_api'@'%';
 --   (관리자 지정·데모 데이터·과거 날짜 리뷰는 관리자 계정의 시드 스크립트로만 만든다)
 GRANT INSERT (email, password_hash, nickname) ON arirang.users        TO 'arirang_api'@'%';
 GRANT UPDATE (nickname, password_hash)        ON arirang.users        TO 'arirang_api'@'%';
+-- 인증 시각·비밀번호 변경 시각. 코드 테이블은 프로시저(DEFINER)만 고치므로 DML 을 주지 않는다.
+GRANT UPDATE (email_verified_at, password_changed_at) ON arirang.users TO 'arirang_api'@'%';
+-- 발송 이력은 추가만 한다. 고치거나 지우면 감사 기록이 깨진다.
+GRANT INSERT ON arirang.email_deliveries TO 'arirang_api'@'%';
 GRANT INSERT (user_id, track_id, rating, body) ON arirang.reviews     TO 'arirang_api'@'%';
 GRANT UPDATE (rating, body)                   ON arirang.reviews      TO 'arirang_api'@'%';
 GRANT DELETE                                  ON arirang.reviews      TO 'arirang_api'@'%';

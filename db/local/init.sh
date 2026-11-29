@@ -24,5 +24,6 @@ run_sql < /schema/03_chart.sql
 sed -e "s|<API_DB_PASSWORD>|${API_DB_PASSWORD}|g" \
     -e "s|<CATALOG_DB_PASSWORD>|${CATALOG_DB_PASSWORD}|g" \
     /schema/04_grants.sql | run_sql
+run_sql < /schema/05_auth.sql
 run_sql < /seed/genres.sql
 echo "[db-local] 완료"

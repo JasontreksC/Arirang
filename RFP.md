@@ -9,6 +9,7 @@
 - **MVP에서 단순화한 것**
   - **DB 접속 TLS 미사용**: DB 인증은 계정·비밀번호로 한다. 로컬 PC→배스천 구간은 SSH 터널이 암호화하고, 배스천→RDS 구간은 VPC 내부 평문이다. 서비스 계정에 `REQUIRE SSL`을 걸지 않는다. 필요해지면 MVP 이후 다시 검토한다.
 - 진행 상황: compose 골격·헬스체크, SSH 터널 접속, DB 스키마 초안(테이블·트리거·뷰·프로시저·권한) 작성 완료(2026-11-27). **RDS(MySQL 8.4.11)에 스키마 적용 완료(2026-11-28)** — 이후 스키마 변경은 `db/migrations/NNN_*.sql`로 한다(AGENTS 5-6).
+- 이메일 인증 마이그레이션: `004_email_auth.sql` — `users.email_verified_at`, `users.password_changed_at`, `email_codes`, `email_deliveries`, `sp_issue_email_code`, `sp_consume_email_code`. 적용 순간 기존 회원(데모 포함)만 인증 완료로 채운다.
 - RDS 설정: 사용자 지정 파라미터 그룹 `rds-pmgr-arirang`에서 `log_bin_trust_function_creators=1`(바이너리 로그가 켜진 RDS에서 트리거 생성에 필요). `require_secure_transport=0`.
 - 인증: 계정은 MySQL 8.4 기본 `caching_sha2_password`. TLS가 없으므로 클라이언트는 서버 RSA 공개키로 비밀번호를 암호화해 보낸다(mysql2는 자동, mysql CLI는 `--get-server-public-key`).
 
@@ -28,10 +29,10 @@
 ## 4. 시스템 요구사항 (아키텍처)
 | ID | 요구사항 |
 |---|---|
-| SYS-01 | **Docker Compose 기반 서비스 분리**: gateway(Nginx), frontend, api, catalog 는 각각 별도 컨테이너 |
+| SYS-01 | **Docker Compose 기반 서비스 분리**: gateway(Nginx), frontend, api, catalog, mailer 는 각각 별도 컨테이너 |
 | SYS-02 | **DB는 AWS RDS MySQL**(utf8mb4). 로컬 개발용 MySQL 컨테이너(`db-local`)는 선택(profile)이며 제출·데모 기준 DB는 RDS |
-| SYS-03 | 호스트에 공개하는 포트는 gateway뿐. 네트워크는 `edge`(gateway, frontend), `backend`(gateway, api, catalog, db-local) |
-| SYS-04 | 서비스 간 호출은 compose 서비스명 DNS 사용, api→catalog 내부 호출은 공유 토큰 헤더로 보호 |
+| SYS-03 | 호스트에 공개하는 포트는 gateway뿐. 네트워크는 `edge`(gateway, frontend), `backend`(gateway, api, catalog, mailer, db-local) |
+| SYS-04 | 서비스 간 호출은 compose 서비스명 DNS 사용, api→catalog 와 api→mailer 내부 호출은 `X-Internal-Token` 으로 보호. mailer 는 gateway 로 나가지 않는다 |
 | SYS-05 | 모든 설정은 환경변수(`.env`)로 주입, 로컬/EC2는 동일 compose 파일 + `.env` 값만 차이 |
 | SYS-06 | 서비스별 DB 계정(최소 권한). 하나의 RDS를 공유하되 테이블 소유권 분리(api: 회원/리뷰, catalog: 카탈로그) |
 | SYS-07 | 각 서비스 `/healthz` 및 컨테이너 헬스체크, 로그는 stdout |
@@ -43,13 +44,15 @@
 - SSH 터널: `SSH_TUNNEL_HOST, SSH_TUNNEL_PORT, SSH_TUNNEL_USER, SSH_TUNNEL_KEY_PATH, RDS_HOST, RDS_PORT, TUNNEL_LOCAL_PORT`
 - 앱: `JWT_SECRET, COOKIE_SECURE, INTERNAL_API_TOKEN, CATALOG_URL, MB_USER_AGENT, MB_MIN_INTERVAL_MS, ITUNES_ENABLED, MANIADB_ENABLED, CHART_CRON_DAILY, CHART_CRON_WEEKLY, CHART_CRON_MONTHLY, CHART_TIMEZONE, CHART_MIN_VOTES, LOCAL_DB_ROOT_PASSWORD, VITE_API_BASE`
 
+메일(mailer 컨테이너에만 전달): `RESEND_API_KEY`, `RESEND_FROM=<발신 주소>`, `MAILER_DRY_RUN`(기본 `false`. `true` 면 Resend 를 호출하지 않음). api 에는 `MAILER_URL`(기본 `http://mailer:4002`)만 전달한다. 인증 코드 HMAC 은 별도 비밀 없이 `JWT_SECRET` 을 쓴다.
+
 ## 5. 기능 요구사항
 우선순위 M=필수(12/04 기능 동결 전), S=권장, C=여유 시
 
 | ID | 기능 | 우선순위 | 서비스 |
 |---|---|---|---|
-| FR-01 | 회원가입(이메일·비밀번호·닉네임, 중복 불가) | M | api |
-| FR-02 | 로그인/로그아웃(비밀번호 해시, JWT httpOnly 쿠키) | M | api |
+| FR-01 | 회원가입(이메일·비밀번호·닉네임, 중복 불가, 6자리 코드로 이메일 소유 확인) | M | api→mailer |
+| FR-02 | 로그인/로그아웃(비밀번호 해시, JWT httpOnly 쿠키)과 비밀번호 재설정(6자리 코드, 이전 세션 무효) | M | api→mailer |
 | FR-03 | 차트 조회(일간/주간/월간 TOP 100, 점수, 순위 변동 ▲▼/NEW) | M | api |
 | FR-04 | 곡 상세(메타, 커버, 평균 평점, 평점 분포, 리뷰 목록) | M | api |
 | FR-05 | 앨범/아티스트 상세 | S | api |
@@ -70,7 +73,8 @@
 - 무결성: UNIQUE(user_id, track_id), CHECK(rating 1~10), FK, `mbid`/`isrc` UNIQUE(외부 재수집 시 UPSERT)
 - **트리거**: 리뷰 등록/수정/삭제 시 `track_stats` 갱신, 수정/삭제 이력 `review_audit` 기록, 곡 생성 시 통계 행 생성
 - **뷰**: `v_track_detail`, `v_chart_entry_detail`(전체 스냅숏 + 순위 변동), `v_chart_latest`
-- **저장 프로시저**: `sp_build_chart(type, start, end, min_votes)` — 한 트랜잭션에서 스냅샷 교체(멱등), 베이지안 점수, `ROW_NUMBER()` 순위, 직전 기간과 비교한 `prev_rank` / `sp_build_chart_for_date(type, ref_date, min_votes)` — 기준일이 속한 일·주(월~일)·월 기간 계산
+- **저장 프로시저**: `sp_build_chart(type, start, end, min_votes)` — 한 트랜잭션에서 스냅샷 교체(멱등), 베이지안 점수, `ROW_NUMBER()` 순위, 직전 기간과 비교한 `prev_rank` / `sp_build_chart_for_date(type, ref_date, min_votes)` — 기준일이 속한 일·주(월~일)·월 기간 계산. 이메일 코드는 `sp_issue_email_code`, `sp_consume_email_code`(`05_auth.sql`). 유효 10분, 시도 5회, 재발송 60초, 목적별 수신자 5통/시간, IP 20통/시간
+- 이메일 인증 테이블: `email_codes`(HMAC hex, 평문 없음), `email_deliveries`(마스킹된 수신 주소). `users.email_verified_at` NULL 은 미인증. `users.password_changed_at` 은 비밀번호 변경 트리거가 올리고 JWT `pca` 와 비교한다
 - 추가 트리거: 리뷰 작성자·대상 곡 변경 금지, 본인 리뷰 좋아요 금지, `reviews.like_count` 유지
 - 차트 점수: `score = (v/(v+m))·R + (m/(v+m))·C` (R: 기간 내 곡 평균, v: 기간 내 리뷰 수, C: 기간 내 전체 평균, m: 최소 신뢰 리뷰 수, 기본 3)
 - 검색: `FULLTEXT ... WITH PARSER ngram`(한글 부분 검색)
@@ -87,6 +91,7 @@
 | 보조 | iTunes Search API | 키 없음, 약 20 calls/분(변동 가능) | 커버 보완. 조사 환경에서 KR 스토어프론트 0건, US 스토어프론트에서 한글 검색 동작. 이미지·미리듣기는 앨범 홍보 목적 범위 |
 | 선택 | maniadb Open API | 이메일을 key로 사용, 상업적 사용은 문의 | 한글 표기 보강용. 조사 환경에서는 차단되어 **미검증** |
 | 제외 | Deezer | 2026-10-27 개정 약관: 승인제·비영리·**콘텐츠 DB 생성/로컬 복사 금지** | 자체 DB 적재 구조와 충돌 |
+| 메일 | Resend | 무료 3,000통/월·100통/일(UTC). 팀당 10 req/s(429). 발신 도메인 인증(SPF·DKIM) 필요. 테스트 주소 `*@resend.dev` 도 쿼터에 포함 | 트랜잭션 메일만. 호출은 mailer. 조사 2026-11-29. [요금](https://resend.com/pricing) · [쿼터](https://resend.com/docs/knowledge-base/account-quotas-and-limits) · [레이트리밋](https://resend.com/docs/api-reference/rate-limit) · [도메인](https://resend.com/docs/add-a-domain) · [테스트 주소](https://resend.com/docs/dashboard/emails/send-test-emails) |
 | 제외 | Spotify | 개발 모드는 앱 소유자 Premium 필수, 5 users, 검색 limit 최대 10 | 학교 과제 부적합 |
 | 제외 | Last.fm / 멜론·지니·벅스 / 공공데이터포털 저작권등록정보 | 비상업·출처 의무 / 공개 개발자 API 없음 / 카탈로그 아님 | 상세는 Drive의 외부 API 조사 보고서 |
 
