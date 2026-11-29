@@ -64,7 +64,11 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
       CATALOG_URL: ${CATALOG_URL:-http://catalog:4001}
-    depends_on: *db-deps
+      MAILER_URL: ${MAILER_URL:-http://mailer:4002}
+    depends_on:
+      <<: *db-deps
+      mailer:
+        condition: service_healthy
     networks: [backend]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
@@ -96,6 +100,26 @@ services:
     networks: [backend]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  # 메일 발송. Resend 키는 이 서비스에만 둔다. gateway 로 나가지 않는다.
+  mailer:
+    build: ./services/mailer
+    expose: ["4002"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4002
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      RESEND_FROM: ${RESEND_FROM}
+      MAILER_DRY_RUN: ${MAILER_DRY_RUN:-false}
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4002/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 15s
       timeout: 5s
       retries: 3
