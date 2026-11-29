@@ -10,6 +10,9 @@ export const pool = mysql.createPool({
   database: config.db.database,
   charset: 'UTF8MB4_0900_AI_CI',
   timezone: config.db.timezone,
+  // DATE 는 'YYYY-MM-DD' 문자열 그대로, DECIMAL(평균·점수)은 숫자로 받는다
+  dateStrings: ['DATE'],
+  decimalNumbers: true,
   connectTimeout: 5000,
   waitForConnections: true,
   connectionLimit: 10,
