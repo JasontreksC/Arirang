@@ -22,15 +22,23 @@ export async function verifyPassword(password, hash) {
   }
 }
 
-export function signToken(userId) {
-  return jwt.sign({ sub: String(userId) }, config.jwtSecret, { algorithm: 'HS256', expiresIn: TOKEN_TTL_SEC });
+// pca 는 password_changed_at 의 유닉스 밀리초. 비밀번호가 바뀌면 이전 토큰은 맞지 않는다.
+export function signToken(userId, passwordChangedMs) {
+  const pca = Number(passwordChangedMs);
+  if (!Number.isSafeInteger(pca) || pca <= 0) {
+    throw new Error('password_changed_ms 가 없습니다');
+  }
+  return jwt.sign({ sub: String(userId), pca }, config.jwtSecret, { algorithm: 'HS256', expiresIn: TOKEN_TTL_SEC });
 }
 
 export function verifyToken(token) {
   try {
     const payload = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
-    const id = Number(payload.sub);
-    return Number.isSafeInteger(id) && id > 0 ? id : null;
+    const userId = Number(payload.sub);
+    const pca = Number(payload.pca);
+    if (!Number.isSafeInteger(userId) || userId <= 0) return null;
+    if (!Number.isSafeInteger(pca) || pca <= 0) return null;
+    return { userId, pca };
   } catch {
     return null;
   }

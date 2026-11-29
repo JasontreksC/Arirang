@@ -29,4 +29,5 @@ export const config = Object.freeze({
   cookieSecure: bool('COOKIE_SECURE', false),
   internalToken: required('INTERNAL_API_TOKEN'),
   catalogUrl: required('CATALOG_URL'),
+  mailerUrl: required('MAILER_URL'),
 });

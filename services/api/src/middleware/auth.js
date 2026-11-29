@@ -7,8 +7,12 @@ import { forbidden, unauthorized } from '../lib/errors.js';
 export async function loadUser(req, _res, next) {
   req.user = null;
   const token = req.cookies?.[COOKIE_NAME];
-  const userId = token ? verifyToken(token) : null;
-  if (userId) req.user = await findUserById(userId);
+  const session = token ? verifyToken(token) : null;
+  if (session) {
+    const user = await findUserById(session.userId);
+    // pca 가 비밀번호 변경 시각과 같아야 로그인으로 본다. 클레임이 없는 옛 토큰은 verifyToken 이 거절한다.
+    if (user && Number(user.password_changed_ms) === session.pca) req.user = user;
+  }
   next();
 }
 

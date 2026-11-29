@@ -3,6 +3,7 @@
 프론트엔드는 gateway를 통해 `/api` 아래로 호출한다(`VITE_API_BASE=/api`). 아래 경로는 `/api`를 뺀 api 서비스 기준이다.
 JSON은 camelCase, 날짜는 `YYYY-MM-DD`, 시각은 KST 기준 ISO 문자열(`2026-11-28T21:05:00+09:00`).
 인증은 httpOnly 쿠키(`arirang_token`, JWT). 프론트는 `fetch(..., { credentials: 'include' })`.
+JWT 클레임 `pca` 는 `users.password_changed_at` 의 유닉스 밀리초다. 비밀번호가 바뀌거나 클레임이 없으면 쿠키는 거절된다.
 
 ## 공통 타입
 
@@ -60,19 +61,30 @@ type ApiError = { error: string; message?: string; details?: unknown };
 | 400 | `validation_failed` (`details`에 필드별 오류) | 입력 검증 실패 |
 | 400 | `rule_violation` | DB 규칙 위반(본인 리뷰 좋아요 등) |
 | 401 | `unauthorized`, `invalid_credentials` | 로그인 필요 / 로그인 실패 |
-| 403 | `forbidden` | 권한 없음(남의 리뷰 수정, 관리자 기능) |
+| 403 | `forbidden`, `email_unverified` | 권한 없음 / 비밀번호는 맞지만 이메일 미인증 |
 | 404 | `not_found` | 대상 없음 |
 | 409 | `email_taken`, `nickname_taken`, `already_reviewed` | 중복 |
-| 502 | `catalog_unavailable` | catalog 서비스 호출 실패 |
+| 429 | `resend_cooldown`, `rate_limited` | 재발송 대기·횟수 초과. `Retry-After` 와 `details.retryAfterSec` |
+| 502 | `catalog_unavailable`, `email_unavailable` | catalog 또는 mailer 호출 실패 |
 
 ## 인증
 
 | 메서드·경로 | 요청 | 응답 |
 |---|---|---|
-| `POST /auth/signup` | `{ email, password (8~72자), nickname (2~30자) }` | `201 { user: User }` + 쿠키 |
-| `POST /auth/login` | `{ email, password }` | `200 { user: User }` + 쿠키, 실패 `401 invalid_credentials` |
+| `POST /auth/signup` | `{ email, password (8~72자), nickname (2~30자) }` | `202 { status: 'verification_required', retryAfterSec }`. 쿠키 없음. 인증된 이메일은 `409 email_taken` |
+| `POST /auth/verify` | `{ email, code (6자리) }` | `200 { user: User }` + 쿠키. 실패 `400 invalid_code`(`details.attemptsLeft`) · `code_expired` · `too_many_attempts` |
+| `POST /auth/verify/resend` | `{ email }` | `200 { status: 'accepted', retryAfterSec }`. 미인증 계정의 쿨다운은 `429 resend_cooldown` |
+| `POST /auth/login` | `{ email, password }` | `200 { user: User }` + 쿠키. 실패 `401 invalid_credentials`. 미인증은 `403 email_unverified` |
+| `POST /auth/password/forgot` | `{ email }` | 항상 `200 { status: 'accepted', retryAfterSec: 60 }`. 계정 유무·발송 성공을 구분하지 않는다 |
+| `POST /auth/password/reset` | `{ email, code, password }` | `200 { status: 'reset' }`. 쿠키는 주지 않는다. 이전 쿠키는 `pca` 불일치로 거절된다 |
 | `POST /auth/logout` | — | `204` (쿠키 삭제) |
 | `GET /auth/me` | — | `200 { user: User }`, 비로그인 `401` |
+
+코드는 6자리 숫자, 유효 10분, 코드당 시도 5회다. 재발송 쿨다운은 60초다. 같은 목적·이메일 발송은 시간당 5통, 같은 IP 는 시간당 20통이며 이 상한은 `sp_issue_email_code` 가 지킨다. 그 위의 IP 메모리 한도(가입·재발송·비밀번호 요청 각 30회/시간, 코드 확인·재설정 각 60회/10분)는 api 프로세스 안에만 있어 인스턴스마다 따로 세고 재시작하면 사라진다.
+
+미인증 계정은 `users` 행으로 둔다(`email_verified_at` NULL). 같은 이메일로 다시 가입하면 비밀번호·닉네임을 바꾸고 코드를 새로 보낸다. 인증이 끝난 이메일로 가입하면 409다. 비밀번호 재설정 메일은 인증된 계정에만 보낸다. 미인증 계정은 같은 이메일로 다시 가입해 비밀번호를 바꾼다.
+
+코드 평문은 저장하지 않는다. HMAC-SHA256(`JWT_SECRET`, `목적\0사용자\0코드`) hex 만 `email_codes.code_hash` 에 둔다. 비교·시도 증가·만료·소비는 `sp_consume_email_code` 한 번의 `CALL` 이다.
 
 ## 차트
 

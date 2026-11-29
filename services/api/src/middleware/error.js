@@ -17,6 +17,9 @@ export function errorHandler(err, req, res, _next) {
     const body = { error: httpErr.code };
     if (httpErr.userMessage) body.message = httpErr.userMessage;
     if (httpErr.details) body.details = httpErr.details;
+    if (typeof httpErr.details?.retryAfterSec === 'number') {
+      res.set('Retry-After', String(httpErr.details.retryAfterSec));
+    }
     return res.status(httpErr.status).json(body);
   }
   console.error(`[error] ${req.method} ${req.originalUrl}`, err);

@@ -14,6 +14,7 @@ export const unauthorized = (message = '로그인이 필요합니다.') => new H
 export const forbidden = (message = '권한이 없습니다.') => new HttpError(403, 'forbidden', message);
 export const notFound = (message = '대상을 찾을 수 없습니다.') => new HttpError(404, 'not_found', message);
 export const conflict = (code, message) => new HttpError(409, code, message);
+export const tooMany = (code, message, details) => new HttpError(429, code, message, details);
 
 // DB가 거부한 경우를 HTTP 오류로 바꾼다. 무결성은 DB가 최종 판단하므로(AGENTS 5-3) 앱 검증을 통과해도 여기로 올 수 있다.
 export function fromDbError(err) {
