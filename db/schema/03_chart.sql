@@ -1,7 +1,8 @@
 -- =====================================================================
 -- 03_chart.sql — 조회용 뷰와 차트 집계 프로시저
--- 차트는 sp_build_chart 로만 만든다(AGENTS 5-5). 앱은 CALL 만 한다.
--- 시간 기준: 앱 커넥션의 time_zone 을 +09:00(KST)으로 두므로 DATE 경계는 KST 자정이다.
+-- 인기 차트(일/주/월)는 sp_build_chart 로만 만든다(AGENTS 5-5). 앱은 CALL 만 한다.
+-- v_latest_tracks 는 예외다. 집계 스냅숏이 아니라 발매일 실시간 조회라 프로시저 대상이 아니다.
+-- 시간 기준: 앱 커넥션의 time_zone 을 +09:00(KST)으로 두므로 CURDATE() 와 차트 기간 경계는 KST 자정이다.
 -- =====================================================================
 USE arirang;
 
@@ -76,6 +77,57 @@ JOIN (
 ) latest
   ON latest.chart_type = d.chart_type
  AND latest.period_start = d.period_start;
+
+-- 최신 곡. 인기 차트 스냅숏과 별개이며 sp_build_chart 로 만들지 않는다.
+-- 발매일 = 곡 release_date, 없으면 앨범 release_date. NULL 과 오늘(세션 time_zone) 이후는 제외.
+-- 앨범당 최대 2곡: 발매일이 늦은 곡을 남기고, 같은 날이면 트랙 번호가 작은 곡을 남긴다.
+--   한 앨범이 같은 날 통째로 올라와도 목록을 도배하지 않고, 나중에 추가된 수록곡은 남을 수 있다.
+--   앨범이 없는 곡은 묶지 않는다(PARTITION 의 두 번째 키가 곡마다 다르다).
+-- COALESCE(곡, 앨범) 한 절로 거르면 날짜 인덱스를 타지 못한다.
+--   곡 날짜가 있는 행과, 곡 날짜가 없고 앨범 날짜만 있는 행을 UNION ALL 로 나눈다.
+-- UNION 과 윈도우 때문에 이 뷰는 병합되지 않고 임시 테이블이 된다.
+--   뷰를 SELECT 한 뒤 LIMIT 하면 제목 조인이 상한 적용 결과 전체에 먼저 붙는다.
+--   api 는 뷰를 조회하지 않고, 같은 조건을 베이스 테이블에 건 다음
+--   LIMIT 된 파생 테이블에만 제목·아티스트를 조인한다(services/api/src/db/latest.js).
+-- 정렬(뷰 밖): release_date DESC, album_id, track_no, track_id.
+CREATE OR REPLACE VIEW v_latest_tracks AS
+WITH eligible AS (
+  SELECT t.track_id, t.release_date AS release_date, t.album_id, t.track_no
+    FROM tracks t
+   WHERE t.release_date IS NOT NULL
+     AND t.release_date <= CURDATE()
+  UNION ALL
+  SELECT t.track_id, a.release_date, t.album_id, t.track_no
+    FROM albums a
+    JOIN tracks t
+      ON t.album_id = a.album_id
+     AND t.release_date IS NULL
+   WHERE a.release_date IS NOT NULL
+     AND a.release_date <= CURDATE()
+),
+capped AS (
+  SELECT track_id, release_date, album_id, track_no,
+         ROW_NUMBER() OVER (
+           PARTITION BY album_id, IF(album_id IS NULL, track_id, 0)
+           ORDER BY release_date DESC, track_no IS NULL, track_no, track_id
+         ) AS album_rn
+    FROM eligible
+)
+SELECT c.track_id,
+       t.title,
+       t.title_ko,
+       c.album_id,
+       a.title AS album_title,
+       c.track_no,
+       a.cover_url,
+       c.release_date,
+       COALESCE(s.review_count, 0) AS review_count,
+       s.avg_rating
+  FROM capped c
+  JOIN tracks t           ON t.track_id = c.track_id
+  LEFT JOIN albums a      ON a.album_id = c.album_id
+  LEFT JOIN track_stats s ON s.track_id = c.track_id
+ WHERE c.album_rn <= 2;
 
 -- ---------------------------------------------------------------------
 -- 프로시저
