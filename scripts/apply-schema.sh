@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RDS에 db/schema(01~04)와 기본 시드를 순서대로 적용한다.
+# RDS에 db/schema(01~05)와 기본 시드를 순서대로 적용한다.
 # 왜: 팀원 PC에 mysql 클라이언트가 없어도 되도록 mysql 컨테이너를 쓰고,
 #     DB_HOST=db-tunnel 이면 compose 의 SSH 터널 컨테이너를 거쳐 접속한다.
 # 관리자 계정은 .env 의 DB_ADMIN_USER / DB_ADMIN_PASSWORD 를 쓴다(컨테이너에는 넘기지 않는다).
@@ -33,7 +33,7 @@ if [ "$#" -gt 0 ]; then
     FILES+=("$f")
   done
 else
-  FILES=(db/schema/01_schema.sql db/schema/02_triggers.sql db/schema/03_chart.sql db/schema/04_grants.sql db/seed/genres.sql)
+  FILES=(db/schema/01_schema.sql db/schema/02_triggers.sql db/schema/03_chart.sql db/schema/04_grants.sql db/schema/05_auth.sql db/seed/genres.sql)
 fi
 
 # 접속 경로: compose 서비스(db-tunnel)면 backend 네트워크에 붙는다
