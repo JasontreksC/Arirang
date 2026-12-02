@@ -4,7 +4,9 @@ import { parse } from '../middleware/validate.js';
 import { requireAuth } from '../middleware/auth.js';
 import { conflict, notFound } from '../lib/errors.js';
 import { review as formatReview, trackSummary } from '../lib/format.js';
-import { findTrackDetail, ratingDistribution } from '../db/tracks.js';
+import {
+  findTrackDetail, findTrackExtraMeta, listTrackArtists, listTrackGenres, ratingDistribution,
+} from '../db/tracks.js';
 import {
   countTrackReviews, findReview, findUserReviewForTrack, insertReview, listTrackReviews,
 } from '../db/reviews.js';
@@ -20,19 +22,42 @@ tracksRouter.get('/tracks/:id', async (req, res) => {
   const trackId = parse(idParam, req.params.id);
   const row = await findTrackDetail(trackId);
   if (!row) throw notFound('곡을 찾을 수 없습니다.');
-  const [distribution, mine] = await Promise.all([
+  const [extra, artists, genres, distribution, mine] = await Promise.all([
+    findTrackExtraMeta(trackId),
+    listTrackArtists(trackId),
+    listTrackGenres(trackId),
     ratingDistribution(trackId),
     req.user ? findUserReviewForTrack(trackId, req.user.user_id) : null,
   ]);
+  const albumTrackCount = extra?.album_track_count ? Number(extra.album_track_count) : null;
   res.json({
     track: {
       ...trackSummary(row),
       isrc: row.isrc,
       durationMs: row.duration_ms,
-      releaseDate: row.release_date,
+      trackNo: extra?.track_no ?? null,
+      source: extra?.source ?? row.source ?? 'musicbrainz',
+      releaseDate: row.release_date ?? extra?.album_release_date ?? null,
       album: row.album_id
-        ? { id: row.album_id, title: row.album_title, titleKo: row.album_title_ko, coverUrl: row.cover_url, coverSource: row.cover_source }
+        ? {
+          id: row.album_id,
+          title: row.album_title,
+          titleKo: row.album_title_ko,
+          coverUrl: row.cover_url,
+          coverSource: row.cover_source,
+          albumType: extra?.album_type ?? null,
+          releaseDate: extra?.album_release_date ?? null,
+          trackCount: albumTrackCount,
+        }
         : null,
+      artists: artists.map((a) => ({
+        id: a.artist_id,
+        name: a.name,
+        nameKo: a.name_ko ?? null,
+        role: a.role,
+        country: a.country ?? null,
+      })),
+      genres: genres.map((g) => ({ id: g.genre_id, name: g.name, slug: g.slug })),
       ratingDistribution: distribution,
       myReview: mine ? formatReview(mine, req.user.user_id) : null,
     },

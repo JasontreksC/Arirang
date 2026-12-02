@@ -19,7 +19,8 @@ export async function findSnapshot(chartType, periodStart) {
 export async function listEntries(snapshotId) {
   const [rows] = await pool.query(
     `SELECT rank_no, prev_rank, movement, rank_change, score, avg_rating, review_count,
-            track_id, title, title_ko, artist_names, album_title, cover_url
+            track_id, title, title_ko, artist_names, album_title, cover_url,
+            preview_url, preview_source, itunes_track_url
        FROM v_chart_entry_detail
       WHERE snapshot_id = ?
       ORDER BY rank_no`,

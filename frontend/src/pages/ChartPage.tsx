@@ -5,6 +5,7 @@ import { useAuth } from '../auth';
 import { usePageWash } from '../components/Ambient';
 import Cover from '../components/Cover';
 import ErrorBox from '../components/ErrorBox';
+import PreviewButton from '../components/PreviewButton';
 import Glass from '../components/Glass';
 import Rating from '../components/Rating';
 import Skeleton from '../components/Skeleton';
@@ -322,9 +323,12 @@ function ChartRow({ entry }: { entry: ChartEntry }) {
         <span className="rank-num">{entry.rank}</span>
         <MovementBadge entry={entry} />
       </div>
-      <Link to={`/tracks/${entry.track.id}`} className="chart-cover" aria-label={t.main}>
-        <Cover url={entry.track.coverUrl} alt="" size={64} eager={entry.rank <= 3} />
-      </Link>
+      <div className="cover-action">
+        <Link to={`/tracks/${entry.track.id}`} className="chart-cover" aria-label={t.main}>
+          <Cover url={entry.track.coverUrl} alt="" size={64} eager={entry.rank <= 3} />
+        </Link>
+        <PreviewButton track={entry.track} />
+      </div>
       <div className="chart-info">
         <Link to={`/tracks/${entry.track.id}`} className="track-link">
           {t.main}
@@ -359,9 +363,12 @@ function LatestRow({ entry, eager }: { entry: LatestEntry; eager: boolean }) {
           {formatRelease(entry.releaseDate)}
         </time>
       </div>
-      <Link to={`/tracks/${entry.track.id}`} className="chart-cover" aria-label={t.main}>
-        <Cover url={entry.track.coverUrl} alt="" size={64} eager={eager} />
-      </Link>
+      <div className="cover-action">
+        <Link to={`/tracks/${entry.track.id}`} className="chart-cover" aria-label={t.main}>
+          <Cover url={entry.track.coverUrl} alt="" size={64} eager={eager} />
+        </Link>
+        <PreviewButton track={entry.track} />
+      </div>
       <div className="chart-info">
         <Link to={`/tracks/${entry.track.id}`} className="track-link">
           {t.main}

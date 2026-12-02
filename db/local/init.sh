@@ -15,7 +15,8 @@ for pw in "$API_DB_PASSWORD" "$CATALOG_DB_PASSWORD"; do
 done
 
 export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
-run_sql() { mysql --protocol=socket -uroot; }
+# 클라이언트 문자셋을 utf8mb4 로 고정한다. 기본값이면 트리거·프로시저 안의 한글(SIGNAL 메시지 등)이 깨져 저장된다
+run_sql() { mysql --protocol=socket -uroot --default-character-set=utf8mb4; }
 
 echo "[db-local] 스키마 적용"
 run_sql < /schema/01_schema.sql

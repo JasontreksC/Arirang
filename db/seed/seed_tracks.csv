@@ -1,0 +1,106 @@
+# 시드 곡 목록(FR-12). catalog 가 MusicBrainz 에서 artist·title 로 녹음을 찾아 적재한다.
+# artist 는 MusicBrainz 에 크레딧된 이름(예: JANNABI 가 아니라 잔나비, 이하이 가 아니라 LEE HI), genre 는 genres.slug. 찾지 못한 곡은 작업 결과(sync_jobs.error_message)에 남는다.
+artist,title,genre
+IU,좋은 날,ballad
+IU,밤편지,ballad
+IU,팔레트,k-pop
+IU,Blueming,k-pop
+IU,라일락,k-pop
+IU,너랑 나,k-pop
+BTS,Dynamite,k-pop
+BTS,Butter,k-pop
+BTS,봄날,k-pop
+BTS,DNA,k-pop
+BTS,FAKE LOVE,k-pop
+BTS,IDOL,k-pop
+BTS,피 땀 눈물,k-pop
+BTS,작은 것들을 위한 시,k-pop
+BLACKPINK,뚜두뚜두,k-pop
+BLACKPINK,How You Like That,k-pop
+BLACKPINK,Kill This Love,k-pop
+BLACKPINK,Pink Venom,k-pop
+BLACKPINK,Shut Down,k-pop
+BLACKPINK,마지막처럼,k-pop
+NewJeans,Hype Boy,k-pop
+NewJeans,Attention,k-pop
+NewJeans,Ditto,k-pop
+NewJeans,OMG,k-pop
+NewJeans,Super Shy,k-pop
+NewJeans,ETA,k-pop
+IVE,LOVE DIVE,k-pop
+IVE,ELEVEN,k-pop
+IVE,After LIKE,k-pop
+IVE,I AM,k-pop
+aespa,Next Level,k-pop
+aespa,Savage,k-pop
+aespa,Supernova,k-pop
+aespa,Spicy,k-pop
+LE SSERAFIM,ANTIFRAGILE,k-pop
+LE SSERAFIM,FEARLESS,k-pop
+LE SSERAFIM,UNFORGIVEN,k-pop
+LE SSERAFIM,Perfect Night,k-pop
+(G)I-DLE,TOMBOY,k-pop
+(G)I-DLE,Queencard,k-pop
+(G)I-DLE,LATATA,k-pop
+TWICE,TT,k-pop
+TWICE,CHEER UP,k-pop
+TWICE,FANCY,k-pop
+TWICE,What is Love?,k-pop
+Red Velvet,빨간 맛,k-pop
+Red Velvet,Psycho,k-pop
+Red Velvet,Feel My Rhythm,k-pop
+SEVENTEEN,아주 NICE,k-pop
+SEVENTEEN,손오공,k-pop
+Stray Kids,MANIAC,k-pop
+Stray Kids,S-Class,k-pop
+BIGBANG,거짓말,k-pop
+BIGBANG,BANG BANG BANG,k-pop
+BIGBANG,봄여름가을겨울,k-pop
+BIGBANG,FANTASTIC BABY,k-pop
+EXO,으르렁,k-pop
+EXO,Love Shot,k-pop
+Girls' Generation,Gee,k-pop
+Girls' Generation,다시 만난 세계,k-pop
+PSY,강남스타일,dance
+SHINee,Ring Ding Dong,k-pop
+SHINee,누난 너무 예뻐,k-pop
+Wonder Girls,Tell Me,k-pop
+Wonder Girls,Nobody,k-pop
+2NE1,내가 제일 잘 나가,k-pop
+ITZY,달라달라,k-pop
+ITZY,WANNABE,k-pop
+NCT 127,Sticker,k-pop
+NCT DREAM,맛,k-pop
+DAY6,예뻤어,rock
+DAY6,한 페이지가 될 수 있게,rock
+DAY6,Welcome to the Show,rock
+잔나비,주저하는 연인들을 위해,indie
+HYUKOH,위잉위잉,indie
+HYUKOH,TOMBOY,indie
+10CM,폰서트,indie
+10CM,그라데이션,indie
+악동뮤지션,"어떻게 이별까지 사랑하겠어, 널 사랑하는 거지",folk
+AKMU,200%,folk
+볼빨간사춘기,우주를 줄게,indie
+볼빨간사춘기,썸 탈꺼야,indie
+ZICO,아무노래,hip-hop
+Epik High,Love Love Love,hip-hop
+Jay Park,All I Wanna Do,hip-hop
+Crush,Beautiful,r-and-b
+Heize,비도 오고 그래서,r-and-b
+DEAN,instagram,r-and-b
+태연,I,ballad
+Paul Kim,모든 날 모든 순간,ballad
+MeloMance,선물,ballad
+성시경,거리에서,ballad
+LEE HI,한숨,ballad
+DAVICHI,8282,ballad
+백예린,Square (2017),indie
+임영웅,사랑은 늘 도망가,trot
+김광석,서른 즈음에,folk
+김광석,이등병의 편지,folk
+이문세,붉은 노을,ballad
+이문세,옛사랑,ballad
+조용필,단발머리,rock
+서태지와 아이들,난 알아요,dance
+서태지와 아이들,Come Back Home,hip-hop

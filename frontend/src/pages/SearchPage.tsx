@@ -4,6 +4,7 @@ import { api, isAbort } from '../api';
 import { usePageWash } from '../components/Ambient';
 import Cover from '../components/Cover';
 import ErrorBox from '../components/ErrorBox';
+import PreviewButton from '../components/PreviewButton';
 import Glass from '../components/Glass';
 import Rating from '../components/Rating';
 import Skeleton from '../components/Skeleton';
@@ -208,8 +209,13 @@ function TrackRow({ track, eager = false }: { track: TrackSummary; eager?: boole
   const t = displayTitle(track);
   return (
     <li className="track-row">
+      <div className="cover-action">
+        <Link to={`/tracks/${track.id}`} className="chart-cover" aria-label={t.main}>
+          <Cover url={track.coverUrl} alt="" size={72} eager={eager} />
+        </Link>
+        <PreviewButton track={track} />
+      </div>
       <Link to={`/tracks/${track.id}`} className="track-row-link">
-        <Cover url={track.coverUrl} alt={t.main} size={72} eager={eager} />
         <div className="chart-info">
           <span className="track-link">{t.main}</span>
           {t.sub && <div className="subtitle">{t.sub}</div>}

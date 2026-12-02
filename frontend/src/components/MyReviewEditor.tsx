@@ -1,12 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { api, ApiRequestError } from '../api';
 import { useAuth } from '../auth';
-import { formatDateTime } from '../format';
+import { formatDateTime, formatStarScore } from '../format';
 import type { Review } from '../types';
 import ErrorBox from './ErrorBox';
 import Glass from './Glass';
-import Rating from './Rating';
+import StarPicker from './StarPicker';
+import StarRating from './StarRating';
 
 const BODY_MAX = 5000;
 
@@ -20,20 +21,32 @@ type Props = {
 export default function MyReviewEditor({ trackId, myReview, onChanged }: Props) {
   const { user, loading } = useAuth();
   const location = useLocation();
+  const from = location.pathname + location.search;
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [guestRating, setGuestRating] = useState<number | null>(null);
 
   if (loading) return null;
   if (!user) {
     return (
-      <Glass>
-        <p>
-          리뷰를 남기려면{' '}
-          <Link to="/login" state={{ from: location.pathname + location.search }}>
-            로그인
-          </Link>
-          하세요.
+      <Glass className="review-compose">
+        <h2>이 곡 평가하기</h2>
+        <StarPicker value={guestRating} onChange={setGuestRating} />
+        <p className={guestRating === null ? 'muted' : 'login-nudge'}>
+          {guestRating === null ? (
+            <>
+              별을 눌러 점수를 고르려면 <Link to="/login" state={{ from }}>로그인</Link>하세요.
+            </>
+          ) : (
+            <>
+              {formatStarScore(guestRating, 1)}점을 골랐습니다. 리뷰를 남기려면{' '}
+              <Link to="/login" state={{ from }}>
+                로그인
+              </Link>
+              하세요.
+            </>
+          )}
         </p>
       </Glass>
     );
@@ -58,8 +71,10 @@ export default function MyReviewEditor({ trackId, myReview, onChanged }: Props) 
     return (
       <Glass className="my-review">
         <h2>내 리뷰</h2>
-        <p>
-          <Rating value={myReview.rating} digits={0} size="sm" />{' '}
+        <p className="my-score">
+          <StarRating value10={myReview.rating} size="sm" kind="rating" />
+          <span className="score-num">{formatStarScore(myReview.rating, 1)}</span>
+          <span className="score-denom">/ 5.0</span>
           <span className="muted">
             {formatDateTime(myReview.createdAt)}
             {myReview.edited && ' (수정됨)'}
@@ -81,7 +96,6 @@ export default function MyReviewEditor({ trackId, myReview, onChanged }: Props) 
 
   return (
     <ReviewForm
-      // 다른 리뷰로 바뀌면 폼 초기값을 새로 잡는다
       key={myReview ? `${myReview.id}-${myReview.updatedAt}` : 'new'}
       trackId={trackId}
       existing={myReview}
@@ -110,6 +124,15 @@ function ReviewForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const wasOpen = useRef(rating !== null);
+  const open = rating !== null;
+
+  // 별을 처음 고르는 순간에만 입력창으로 포커스를 옮긴다. 수정 화면은 이미 열려 있다.
+  useEffect(() => {
+    if (open && !wasOpen.current) areaRef.current?.focus({ preventScroll: true });
+    wasOpen.current = open;
+  }, [open]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -127,7 +150,6 @@ function ReviewForm({
     setBusy(true);
     try {
       if (existing) {
-        // 본문을 비우면 null 로 보내 서버에서 본문을 삭제한다(계약)
         await api.updateReview(existing.id, { rating, body: trimmed ? trimmed : null });
       } else {
         await api.createReview(trackId, trimmed ? { rating, body: trimmed } : { rating });
@@ -135,45 +157,55 @@ function ReviewForm({
       onDone();
     } catch (err) {
       setError(err);
-      // 다른 탭에서 이미 작성한 경우: 곡 정보를 다시 불러오면 내 리뷰가 보인다
       if (err instanceof ApiRequestError && err.status === 409) onDone();
     } finally {
       setBusy(false);
     }
   };
 
+  const resetNew = () => {
+    setRating(null);
+    setBody('');
+    setLocalError(null);
+    setError(null);
+  };
+
   return (
-    <Glass>
-    <form className="review-form" onSubmit={onSubmit}>
-      <h2>{existing ? '내 리뷰 수정' : '리뷰 쓰기'}</h2>
-      <fieldset className="rating-picker">
-        <legend>평점 (1~10)</legend>
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-          <label key={n} className={rating === n ? 'rating-option selected' : 'rating-option'}>
-            <input type="radio" name="rating" value={n} checked={rating === n} onChange={() => setRating(n)} />
-            {n}
-          </label>
-        ))}
-      </fieldset>
-      <label className="field">
-        <span>
-          한줄평·리뷰 (선택) <small className="muted">{body.length}/{BODY_MAX}</small>
-        </span>
-        <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={BODY_MAX} rows={4} />
-      </label>
-      {localError && <p className="bad">{localError}</p>}
-      <ErrorBox error={error} />
-      <div className="button-row">
-        <button type="submit" className="primary" disabled={busy}>
-          {busy ? '저장 중…' : existing ? '수정 저장' : '등록'}
-        </button>
-        {onCancel && (
-          <button type="button" onClick={onCancel} disabled={busy}>
-            취소
-          </button>
-        )}
-      </div>
-    </form>
+    <Glass className="review-compose">
+      <form className="review-form" onSubmit={onSubmit}>
+        <h2>{existing ? '내 리뷰 수정' : '이 곡 평가하기'}</h2>
+        <StarPicker value={rating} onChange={setRating} />
+        {!existing && !open && <p className="muted">별을 채워 클릭하면 리뷰 입력창이 열립니다.</p>}
+        <div className={open ? 'composer-collapse is-open' : 'composer-collapse'} inert={open ? undefined : true}>
+          <div className="composer-collapse-inner">
+            <label className="field">
+              <span>
+                한줄평·리뷰 (선택){' '}
+                <small className="muted">
+                  {body.length}/{BODY_MAX}
+                </small>
+              </span>
+              <textarea
+                ref={areaRef}
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                maxLength={BODY_MAX}
+                rows={4}
+              />
+            </label>
+            {localError && <p className="bad">{localError}</p>}
+            <ErrorBox error={error} />
+            <div className="button-row">
+              <button type="submit" className="primary" disabled={busy}>
+                {busy ? '저장 중…' : existing ? '수정 저장' : '등록'}
+              </button>
+              <button type="button" onClick={existing ? onCancel : resetNew} disabled={busy}>
+                취소
+              </button>
+            </div>
+          </div>
+        </div>
+      </form>
     </Glass>
   );
 }

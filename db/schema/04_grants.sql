@@ -44,6 +44,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON arirang.tracks        TO 'arirang_catalo
 GRANT SELECT, INSERT, UPDATE, DELETE ON arirang.track_artists TO 'arirang_catalog'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON arirang.track_genres  TO 'arirang_catalog'@'%';
 GRANT SELECT, INSERT, UPDATE         ON arirang.sync_jobs     TO 'arirang_catalog'@'%';
+-- 추적 목록은 catalog 만 고친다. api 는 위의 SELECT ON arirang.* 로 읽기만 한다.
+GRANT SELECT, INSERT, UPDATE, DELETE ON arirang.tracked_artists TO 'arirang_catalog'@'%';
+-- 변경 내역은 추가만 한다. 고치거나 지우면 이력이 깨지므로 catalog 에게는 주지 않는다.
+GRANT SELECT, INSERT                 ON arirang.sync_job_changes TO 'arirang_catalog'@'%';
 GRANT SELECT ON arirang.track_stats     TO 'arirang_catalog'@'%';
 GRANT SELECT ON arirang.chart_snapshots TO 'arirang_catalog'@'%';
 GRANT SELECT ON arirang.chart_entries   TO 'arirang_catalog'@'%';

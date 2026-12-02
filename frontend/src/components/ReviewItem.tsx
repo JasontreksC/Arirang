@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { formatDateTime } from '../format';
+import { formatDateTime, formatStarScore } from '../format';
 import type { Review } from '../types';
-import Rating from './Rating';
+import StarRating from './StarRating';
 
 type Props = {
   review: Review;
@@ -16,7 +16,10 @@ export default function ReviewItem({ review, onToggleLike, likeBusy, header }: P
     <article className="review">
       {header}
       <div className="review-meta">
-        <Rating value={review.rating} digits={0} size="sm" />
+        <span className="review-score">
+          <StarRating value10={review.rating} size="sm" kind="rating" />
+          <span className="review-score-num">{formatStarScore(review.rating, 1)}</span>
+        </span>
         <span className="review-author">{review.user.nickname}</span>
         {review.isMine && <span className="badge">내 리뷰</span>}
         <time className="muted" dateTime={review.createdAt}>

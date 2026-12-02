@@ -43,7 +43,8 @@ export async function listUserReviews(userId) {
   const [rows] = await pool.query(
     `SELECT r.review_id, r.track_id, r.rating, r.body, r.like_count, r.created_at, r.updated_at,
             u.user_id, u.nickname, 0 AS liked_by_me,
-            v.title, v.title_ko, v.artist_names, v.cover_url
+            v.title, v.title_ko, v.artist_names, v.cover_url,
+            v.preview_url, v.preview_source, v.itunes_track_url
        FROM reviews r
        JOIN users u ON u.user_id = r.user_id
        JOIN v_track_detail v ON v.track_id = r.track_id

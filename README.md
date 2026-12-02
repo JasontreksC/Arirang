@@ -68,7 +68,7 @@ arirang/
 │  ├─ schema/                # 01_schema.sql, 02_triggers.sql, 03_chart.sql, 04_grants.sql
 │  ├─ seed/                  # 장르, 시드 곡 목록(CSV), 데모 리뷰 생성
 │  └─ local/                 # db-local 최초 기동 스크립트
-├─ scripts/                  # apply-schema.sh(RDS 스키마 적용), db-tunnel.sh(호스트 터널)
+├─ scripts/                  # apply-schema.sh, seed-catalog.sh, seed-demo.sh, make-admin.sh, db-tunnel.sh
 └─ docs/                     # ERD, 보고서 자료
 ```
 
@@ -82,9 +82,17 @@ arirang/
 # 1) RDS에 스키마 적용(최초 1회, .env 의 DB_ADMIN_USER/DB_ADMIN_PASSWORD 사용) — 01~04 + 장르 시드
 scripts/apply-schema.sh
 # 2) 전체 기동
-docker compose up --build
+docker compose up -d --build
+# 3) 곡 적재(최초 1회, MusicBrainz 1 req/s 라 100곡에 수 분) — db/seed/seed_tracks.csv
+scripts/seed-catalog.sh
+# 4) (선택) 데모 회원·리뷰와 지난 2주·6주·2개월 차트 — 발표용, is_demo 로 실제 데이터와 구분
+scripts/seed-demo.sh
+# 5) 가입한 계정을 관리자로 지정(차트 수동 재집계 버튼)
+scripts/make-admin.sh you@example.com
 # 접속: http://localhost  (헬스체크: /healthz, /api/healthz)
 ```
+
+- API 계약: `docs/API.md`. 차트는 catalog가 매일 00:10(일간)·월요일 00:20(주간)·1일 00:30(월간, KST)에 지난 기간을 `sp_build_chart_for_date`로 집계한다.
 
 - RDS 파라미터 그룹: 바이너리 로그가 켜진 RDS는 트리거 생성에 `log_bin_trust_function_creators=1`이 필요하다(사용자 지정 그룹 `rds-pmgr-arirang`에 설정됨).
 - mysql CLI로 서비스 계정에 접속할 때는 `--get-server-public-key`를 붙인다. TLS 없이 `caching_sha2_password` 인증을 하려면 서버 공개키가 필요하다(앱의 mysql2는 자동 처리).
@@ -101,6 +109,8 @@ AWS EC2 배포: 같은 compose 파일 사용 — EC2에 Docker 설치 → 레포
 ## 문서
 - RFP.md: 요구사항(기능/비기능), 외부 API 선정, 범위, 일정
 - AGENTS.md: 코딩 에이전트/기여자 규칙
+- docs/API.md: 프론트·api·catalog 사이의 API 계약
+- docs/ERD.md: ERD와 인덱스·EXPLAIN 기록
 - 상세 기획 문서(계획서, 요구사항 정의서, 외부 API 조사 보고서, 아키텍처 설계서, DB 설계서, 보고서 템플릿)는 Google Drive `음악차트과제/v1`에서 관리(개정 시 v2, v3 폴더)
 
 ## 팀

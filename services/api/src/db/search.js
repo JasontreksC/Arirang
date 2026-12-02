@@ -13,6 +13,7 @@ function terms(query) {
 function withTrackInfo(matchSql) {
   return `
     SELECT t.track_id, t.title, t.title_ko, al.album_id, al.title AS album_title, al.cover_url,
+           t.preview_url, t.preview_source, t.itunes_track_url,
            COALESCE(s.review_count, 0) AS review_count, s.avg_rating,
            (SELECT GROUP_CONCAT(COALESCE(ar.name_ko, ar.name) ORDER BY ta2.position SEPARATOR ', ')
               FROM track_artists ta2 JOIN artists ar ON ar.artist_id = ta2.artist_id

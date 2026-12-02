@@ -4,6 +4,7 @@ import AmbientProvider, { usePageWash } from './components/Ambient';
 import Glass from './components/Glass';
 import Layout from './components/Layout';
 import { usePalette } from './lib/usePalette';
+import { PreviewPlayerProvider } from './player';
 import ChartPage from './pages/ChartPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import LoginPage from './pages/LoginPage';
@@ -30,22 +31,24 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <AmbientProvider>
-          <Routes>
-            <Route element={<Layout />}>
-              <Route index element={<ChartPage />} />
-              <Route path="charts/:chartType" element={<ChartPage />} />
-              <Route path="tracks/:id" element={<TrackPage />} />
-              <Route path="search" element={<SearchPage />} />
-              <Route path="login" element={<LoginPage />} />
-              <Route path="signup" element={<SignupPage />} />
-              <Route path="verify" element={<VerifyPage />} />
-              <Route path="forgot" element={<ForgotPasswordPage />} />
-              <Route path="me" element={<MyReviewsPage />} />
-              <Route path="*" element={<NotFound />} />
-            </Route>
-          </Routes>
-        </AmbientProvider>
+        <PreviewPlayerProvider>
+          <AmbientProvider>
+            <Routes>
+              <Route element={<Layout />}>
+                <Route index element={<ChartPage />} />
+                <Route path="charts/:chartType" element={<ChartPage />} />
+                <Route path="tracks/:id" element={<TrackPage />} />
+                <Route path="search" element={<SearchPage />} />
+                <Route path="login" element={<LoginPage />} />
+                <Route path="signup" element={<SignupPage />} />
+                <Route path="verify" element={<VerifyPage />} />
+                <Route path="forgot" element={<ForgotPasswordPage />} />
+                <Route path="me" element={<MyReviewsPage />} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+            </Routes>
+          </AmbientProvider>
+        </PreviewPlayerProvider>
       </BrowserRouter>
     </AuthProvider>
   );

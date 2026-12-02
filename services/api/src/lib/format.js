@@ -17,6 +17,9 @@ export function trackSummary(row) {
     albumId: row.album_id ?? null,
     albumTitle: row.album_title ?? null,
     coverUrl: row.cover_url ?? null,
+    previewUrl: row.preview_url ?? null,
+    previewSource: row.preview_source ?? null,
+    itunesTrackUrl: row.itunes_track_url ?? null,
     reviewCount: row.review_count ?? 0,
     avgRating: row.avg_rating ?? null,
   };

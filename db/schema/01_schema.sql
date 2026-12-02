@@ -10,6 +10,10 @@ CREATE DATABASE IF NOT EXISTS arirang
   DEFAULT COLLATE utf8mb4_0900_ai_ci;
 USE arirang;
 
+-- FULLTEXT 불용어 끄기: InnoDB 기본 불용어(i, a, is …)는 ngram 토큰에도 적용돼
+-- 'IU'(토큰 iu 에 i 포함) 같은 이름이 색인에서 빠진다. 이 설정은 색인을 만드는 시점에 고정된다.
+SET SESSION innodb_ft_enable_stopword = OFF;
+
 -- ---------------------------------------------------------------------
 -- 카탈로그 영역 (쓰기 소유: catalog 서비스)
 -- ---------------------------------------------------------------------
@@ -59,6 +63,8 @@ CREATE TABLE albums (
   UNIQUE KEY uq_albums_mbid (mbid),
   KEY ix_albums_primary_artist (primary_artist_id),
   KEY ix_albums_release_date (release_date),
+  -- 추적 아티스트의 커버 없는 정규 앨범을 세는 쿼리
+  KEY ix_albums_artist_type_cover (primary_artist_id, album_type, cover_url),
   FULLTEXT KEY ft_albums_title (title, title_ko) WITH PARSER ngram,
   CONSTRAINT fk_albums_primary_artist FOREIGN KEY (primary_artist_id)
     REFERENCES artists (artist_id) ON DELETE SET NULL,
@@ -78,17 +84,31 @@ CREATE TABLE tracks (
   duration_ms  INT UNSIGNED NULL,
   release_date DATE         NULL,
   source       ENUM('musicbrainz','itunes','manual') NOT NULL DEFAULT 'musicbrainz' COMMENT '메타데이터 출처',
+  -- 30초 미리듣기. 오디오 파일은 저장하지 않고 iTunes URL만 둔다(앨범 홍보 목적).
+  preview_url    VARCHAR(500) NULL COMMENT '30초 미리듣기 오디오 URL (오디오 파일 자체는 저장하지 않음, 앨범 홍보 목적)',
+  preview_source ENUM('itunes') NULL COMMENT '미리듣기 출처',
+  -- 서로 다른 MusicBrainz 녹음이 같은 iTunes 트랙에 붙을 수 있어 UNIQUE가 아니다.
+  itunes_track_id BIGINT UNSIGNED NULL COMMENT 'iTunes trackId (재조회·식별용, UNIQUE 아님)',
+  itunes_track_url VARCHAR(500) NULL COMMENT 'iTunes / Apple Music 곡 페이지 URL (앨범 홍보 링크)',
+  preview_checked_at DATETIME NULL COMMENT 'iTunes 미리듣기 최종 조회 시각 (재시도·재개 관리용)',
   created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (track_id),
   UNIQUE KEY uq_tracks_mbid (mbid),
   UNIQUE KEY uq_tracks_isrc (isrc),
   KEY ix_tracks_album (album_id, track_no),
+  -- 최신 곡: 곡 발매일 <= 오늘 범위. 003 마이그레이션과 같다
+  KEY ix_tracks_release_date (release_date, album_id, track_no),
+  -- 미조회(preview_checked_at IS NULL) 곡을 track_id 순으로 잘라 백필을 재개한다
+  KEY ix_tracks_preview_checked (preview_checked_at, track_id),
   FULLTEXT KEY ft_tracks_title (title, title_ko) WITH PARSER ngram,
   CONSTRAINT fk_tracks_album FOREIGN KEY (album_id)
     REFERENCES albums (album_id) ON DELETE SET NULL,
   CONSTRAINT ck_tracks_isrc CHECK (isrc IS NULL OR isrc REGEXP '^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$'),
-  CONSTRAINT ck_tracks_duration CHECK (duration_ms IS NULL OR duration_ms > 0)
+  CONSTRAINT ck_tracks_duration CHECK (duration_ms IS NULL OR duration_ms > 0),
+  CONSTRAINT ck_tracks_preview CHECK ((preview_url IS NULL) = (preview_source IS NULL)),
+  CONSTRAINT ck_tracks_preview_url CHECK (preview_url IS NULL OR preview_url LIKE 'https://%'),
+  CONSTRAINT ck_tracks_itunes_url CHECK (itunes_track_url IS NULL OR itunes_track_url LIKE 'https://%')
 ) ENGINE=InnoDB COMMENT='곡';
 
 -- 곡-아티스트 N:M (크레딧 순서와 피처링 구분)
@@ -294,7 +314,7 @@ CREATE TABLE chart_entries (
 -- 외부 API 동기화·배치 작업 이력 (쓰기 소유: catalog)
 CREATE TABLE sync_jobs (
   sync_job_id   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  job_type      ENUM('seed','search_import','refresh','chart_build') NOT NULL,
+  job_type      ENUM('seed','search_import','refresh','chart_build','artist_import','preview_backfill') NOT NULL COMMENT 'artist_import=추적 아티스트 적재, refresh=매일 갱신, preview_backfill=iTunes 미리듣기 백필',
   status        ENUM('queued','running','succeeded','failed') NOT NULL DEFAULT 'queued',
   params        JSON            NULL COMMENT '요청 파라미터(검색어, 기간 등)',
   requested_by  BIGINT UNSIGNED NULL COMMENT '요청한 회원(배치는 NULL)',
@@ -307,7 +327,58 @@ CREATE TABLE sync_jobs (
   PRIMARY KEY (sync_job_id),
   KEY ix_sync_jobs_status (status, created_at),
   KEY ix_sync_jobs_type (job_type, created_at),
+  -- 같은 종류가 queued/running 인지 확인(갱신 겹침 방지)
+  KEY ix_sync_jobs_type_status (job_type, status, sync_job_id),
   CONSTRAINT fk_sync_jobs_user FOREIGN KEY (requested_by)
     REFERENCES users (user_id) ON DELETE SET NULL,
   CONSTRAINT ck_sync_jobs_time CHECK (finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at)
 ) ENGINE=InnoDB COMMENT='동기화·배치 작업';
+
+-- 외부에서 주기적으로 맞출 아티스트. 확정된 mbid 가 있으면 다음 실행은 검색하지 않는다.
+-- 같은 사람(악동뮤지션/AKMU 등)은 mbid UNIQUE 로 한 행만 남기고, 나머지는 resolve_status=duplicate, enabled=0.
+CREATE TABLE tracked_artists (
+  tracked_artist_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  artist_id         BIGINT UNSIGNED NULL COMMENT 'artists 연결. MBID 확정 후 채운다',
+  name              VARCHAR(255) NOT NULL COMMENT '시드 표기. 재검색 키',
+  mbid              CHAR(36) NULL COMMENT '확정된 MusicBrainz artist MBID',
+  genre_slug        VARCHAR(50) NULL COMMENT '적재한 곡에 붙일 genres.slug',
+  enabled           BOOLEAN NOT NULL DEFAULT TRUE COMMENT '0이면 정기 갱신에서 제외',
+  resolve_status    ENUM('pending','resolved','ambiguous','not_found','failed','duplicate') NOT NULL DEFAULT 'pending',
+  resolve_note      VARCHAR(500) NULL COMMENT '모호·실패 사유',
+  last_synced_at    DATETIME NULL,
+  last_sync_job_id  BIGINT UNSIGNED NULL,
+  created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (tracked_artist_id),
+  UNIQUE KEY uq_tracked_artists_name (name),
+  UNIQUE KEY uq_tracked_artists_mbid (mbid),
+  KEY ix_tracked_artists_enabled (enabled, tracked_artist_id),
+  KEY ix_tracked_artists_artist (artist_id),
+  CONSTRAINT fk_tracked_artists_artist FOREIGN KEY (artist_id)
+    REFERENCES artists (artist_id) ON DELETE SET NULL,
+  CONSTRAINT fk_tracked_artists_genre FOREIGN KEY (genre_slug)
+    REFERENCES genres (slug) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT fk_tracked_artists_job FOREIGN KEY (last_sync_job_id)
+    REFERENCES sync_jobs (sync_job_id) ON DELETE SET NULL,
+  CONSTRAINT ck_tracked_artists_mbid CHECK (mbid IS NULL OR mbid REGEXP '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+) ENGINE=InnoDB COMMENT='카탈로그 추적 아티스트';
+
+-- 값이 바뀐 항목만 남긴다. 동일한 재수집은 행을 만들지 않고 작업 요약 건수로만 센다.
+-- 트리거로 두지 않은 이유: 값이 그대로인 ON DUPLICATE KEY UPDATE 도 UPDATE 트리거가 실행되고,
+-- 크레딧(N:M)·조회 실패는 한 행의 OLD/NEW 로 표현되지 않는다. 작업 번호는 세션 변수가 필요하다.
+-- 그래서 catalog 가 적재 트랜잭션 안에서 직접 기록한다. track_stats 는 계속 트리거가 유지한다.
+CREATE TABLE sync_job_changes (
+  change_id      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  sync_job_id    BIGINT UNSIGNED NOT NULL,
+  entity_type    ENUM('artist','album','track','cover','preview') NOT NULL,
+  entity_id      BIGINT UNSIGNED NULL COMMENT '대상 PK. 행이 생기기 전에 실패하면 NULL',
+  action         ENUM('inserted','updated','skipped','failed') NOT NULL,
+  changed_fields JSON NULL COMMENT '바뀐 컬럼의 {from,to}',
+  message        VARCHAR(500) NULL,
+  created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (change_id),
+  KEY ix_sync_job_changes_job (sync_job_id, action, entity_type),
+  KEY ix_sync_job_changes_entity (entity_type, entity_id),
+  CONSTRAINT fk_sync_job_changes_job FOREIGN KEY (sync_job_id)
+    REFERENCES sync_jobs (sync_job_id) ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='카탈로그 동기화 변경 내역';

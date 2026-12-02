@@ -10,6 +10,9 @@ export const pool = mysql.createPool({
   database: config.db.database,
   charset: 'UTF8MB4_0900_AI_CI',
   timezone: config.db.timezone,
+  // DATE 는 'YYYY-MM-DD' 문자열 그대로, DECIMAL(평균·점수)은 숫자로 받는다
+  dateStrings: ['DATE'],
+  decimalNumbers: true,
   connectTimeout: 5000,
   waitForConnections: true,
   connectionLimit: 10,
@@ -22,6 +25,32 @@ pool.pool.on('connection', (conn) => {
     if (err) console.error('[db] time_zone 설정 실패:', err.code ?? err.message);
   });
 });
+
+const RETRYABLE_DB = new Set([
+  'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE',
+  'PROTOCOL_CONNECTION_LOST', 'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR', 'ER_LOCK_DEADLOCK',
+]);
+
+// SSH 터널이 잠깐 끊기면 풀의 연결이 죽는다. 진행률 UPDATE 한 번이 실패해도 몇 시간짜리 적재를 통째로 실패시키지 않는다.
+export function isRetryableDbError(err) {
+  return RETRYABLE_DB.has(err?.code) || /ECONNREFUSED|closed the connection|Connection lost/i.test(err?.message ?? '');
+}
+
+export async function withDbRetry(work, attempts = 6) {
+  let last;
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      return await work();
+    } catch (err) {
+      last = err;
+      if (!isRetryableDbError(err) || i === attempts - 1) throw err;
+      const waitMs = 2000 * (i + 1);
+      console.warn(`[db] 연결 오류 재시도 ${i + 1}/${attempts - 1} (${waitMs}ms): ${err.code ?? err.message}`);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
+  throw last;
+}
 
 // 헬스체크용 DB 확인. DB가 죽어도 프로세스 자체는 살아 있게 결과만 돌려준다
 export async function pingDb(timeoutMs = 2000) {

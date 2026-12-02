@@ -90,12 +90,16 @@ services:
       MB_USER_AGENT: ${MB_USER_AGENT}
       MB_MIN_INTERVAL_MS: ${MB_MIN_INTERVAL_MS:-1100}
       ITUNES_ENABLED: ${ITUNES_ENABLED:-true}
+      ITUNES_MIN_INTERVAL_MS: ${ITUNES_MIN_INTERVAL_MS:-3100}
       MANIADB_ENABLED: ${MANIADB_ENABLED:-false}
       CHART_CRON_DAILY: ${CHART_CRON_DAILY:-10 0 * * *}
       CHART_CRON_WEEKLY: ${CHART_CRON_WEEKLY:-20 0 * * 1}
       CHART_CRON_MONTHLY: ${CHART_CRON_MONTHLY:-30 0 1 * *}
       CHART_TIMEZONE: ${CHART_TIMEZONE:-Asia/Seoul}
       CHART_MIN_VOTES: ${CHART_MIN_VOTES:-3}
+      CATALOG_REFRESH_CRON: ${CATALOG_REFRESH_CRON:-0 1 * * *}
+    volumes:
+      - ./db/seed:/seed:ro   # 시드 곡·추적 아티스트(seed_tracks.csv, seed_artists.csv)
     depends_on: *db-deps
     networks: [backend]
     healthcheck:

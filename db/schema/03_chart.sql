@@ -20,6 +20,9 @@ SELECT
   t.title_ko,
   t.duration_ms,
   t.release_date,
+  t.preview_url,
+  t.preview_source,
+  t.itunes_track_url,
   t.source,
   a.album_id,
   a.title         AS album_title,
@@ -61,7 +64,10 @@ SELECT
   v.artist_names,
   v.album_id,
   v.album_title,
-  v.cover_url
+  v.cover_url,
+  v.preview_url,
+  v.preview_source,
+  v.itunes_track_url
 FROM chart_snapshots cs
 JOIN chart_entries ce  ON ce.snapshot_id = cs.snapshot_id
 JOIN v_track_detail v  ON v.track_id = ce.track_id;
@@ -120,6 +126,9 @@ SELECT c.track_id,
        a.title AS album_title,
        c.track_no,
        a.cover_url,
+       t.preview_url,
+       t.preview_source,
+       t.itunes_track_url,
        c.release_date,
        COALESCE(s.review_count, 0) AS review_count,
        s.avg_rating

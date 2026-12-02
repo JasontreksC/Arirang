@@ -14,11 +14,37 @@ export function formatDuration(ms: number | null): string | null {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+// 30초 미리듣기 경과. 0:00 ~ 0:30 처럼 분:초(내림)로 맞춘다.
+export function formatPreviewTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const total = Math.floor(seconds);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 // DECIMAL 이 문자열로 올 가능성도 있어 Number() 로 한 번 감싼다
 export function formatRating(v: number | null | undefined, digits = 1): string {
   if (v === null || v === undefined) return '-';
   const n = Number(v);
   return Number.isFinite(n) ? n.toFixed(digits) : '-';
+}
+
+// DB 1~10 정수를 화면의 5점 만점으로 나눈다. 차트·검색 숫자는 이 함수를 쓰지 않는다.
+export function toFiveScale(value10: number | null | undefined): number | null {
+  if (value10 === null || value10 === undefined) return null;
+  const n = Number(value10);
+  return Number.isFinite(n) ? n / 2 : null;
+}
+
+export function formatStarScore(value10: number | null | undefined, digits = 1): string {
+  const n = toFiveScale(value10);
+  return n === null ? '-' : n.toFixed(digits);
+}
+
+// 1→0.5, 2→1.0, …, 10→5.0. 반별 채움의 반올림은 호출하는 쪽에서 한다.
+export function ratingToStars(rating10: number): number {
+  return rating10 / 2;
 }
 
 const dateTimeFmt = new Intl.DateTimeFormat('ko-KR', {

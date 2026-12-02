@@ -1,0 +1,84 @@
+# 추적 아티스트(정기 갱신 대상). catalog 가 MusicBrainz 에서 아티스트를 확정한 뒤 공식 Album/Single/EP 만 적재한다.
+# mbid 가 있으면 재검색하지 않는다. 비어 있으면 별칭 포함 검색으로 country=KR·점수 90 이상·이름 일치를 확인한다. 모호하면 건너뛴다.
+# genre 는 genres.slug. seed_tracks.csv 의 아티스트는 모두 포함한다.
+# OST 전용 항목은 두지 않는다. Soundtrack 은 릴리스 그룹의 세컨더리 타입이라 공식 Album/Single/EP 필터에서 빠진다.
+# 약 75명. 1 req/s 에서 인당 릴리스 조회가 수십 번이라 100명으로 늘리면 초기 적재가 2시간을 넘길 수 있다.
+# ZICO·DEAN 은 동명이인이 검색 1위를 차지해 자동 확정(점수 90)에서 빠진다.
+# Beenzino·영탁 은 검색 결과에 country 가 비어 탈락한다. lookup 으로 country=KR·이름 일치·한글 별칭을 확인한 MBID 만 적었다.
+# AKMU 는 악동뮤지션과 같은 그룹이라 MBID 를 비운다. 넣으면 중복으로 비활성화된다.
+name,mbid,genre
+IU,,k-pop
+BTS,,k-pop
+BLACKPINK,,k-pop
+NewJeans,,k-pop
+IVE,,k-pop
+aespa,,k-pop
+LE SSERAFIM,,k-pop
+(G)I-DLE,,k-pop
+TWICE,,k-pop
+Red Velvet,,k-pop
+SEVENTEEN,,k-pop
+Stray Kids,,k-pop
+BIGBANG,,k-pop
+EXO,,k-pop
+Girls' Generation,,k-pop
+PSY,,dance
+SHINee,,k-pop
+Wonder Girls,,k-pop
+2NE1,,k-pop
+ITZY,,k-pop
+NCT 127,,k-pop
+NCT DREAM,,k-pop
+DAY6,,rock
+잔나비,,indie
+HYUKOH,,indie
+10CM,,indie
+악동뮤지션,,folk
+AKMU,,folk
+볼빨간사춘기,,indie
+ZICO,f2215143-d7db-4cf0-9cd4-b0040eb63cbd,hip-hop
+Epik High,,hip-hop
+Jay Park,,hip-hop
+Crush,,r-and-b
+Heize,,r-and-b
+DEAN,2b983abf-ef53-483e-a5f0-356e745008bd,r-and-b
+태연,,ballad
+Paul Kim,,ballad
+MeloMance,,ballad
+성시경,,ballad
+LEE HI,,ballad
+DAVICHI,,ballad
+백예린,,indie
+임영웅,,trot
+김광석,,folk
+이문세,,ballad
+조용필,,rock
+서태지와 아이들,,dance
+TOMORROW X TOGETHER,,k-pop
+ENHYPEN,,k-pop
+ATEEZ,,k-pop
+MAMAMOO,,k-pop
+동방신기,,k-pop
+BoA,,k-pop
+G-Dragon,,k-pop
+STAYC,,k-pop
+TAEYANG,,k-pop
+박효신,,ballad
+윤하,,ballad
+거미,,ballad
+이선희,,ballad
+검정치마,,indie
+자우림,,rock
+NELL,,rock
+버스커 버스커,,indie
+Dynamic Duo,,hip-hop
+Beenzino,ff2f225e-a49e-47ee-866a-d4606c4e3fea,hip-hop
+Zion.T,,r-and-b
+나훈아,,trot
+송가인,,trot
+영탁,7a59950f-fad5-44a7-b986-c8b9459162bf,trot
+이미자,,trot
+선미,,dance
+청하,,dance
+페퍼톤스,,electronic
+나윤선,,jazz

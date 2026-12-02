@@ -60,7 +60,16 @@ reviewsRouter.get('/me/reviews', requireAuth, async (req, res) => {
   res.json({
     reviews: rows.map((r) => ({
       ...formatReview(r, req.user.user_id),
-      track: { id: r.track_id, title: r.title, titleKo: r.title_ko, artistNames: r.artist_names, coverUrl: r.cover_url },
+      track: {
+        id: r.track_id,
+        title: r.title,
+        titleKo: r.title_ko,
+        artistNames: r.artist_names,
+        coverUrl: r.cover_url,
+        previewUrl: r.preview_url ?? null,
+        previewSource: r.preview_source ?? null,
+        itunesTrackUrl: r.itunes_track_url ?? null,
+      },
     })),
   });
 });

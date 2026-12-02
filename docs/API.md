@@ -18,6 +18,9 @@ type TrackSummary = {
   albumId: number | null;
   albumTitle: string | null;
   coverUrl: string | null;      // 외부 이미지 URL(Cover Art Archive 또는 iTunes)
+  previewUrl: string | null;    // iTunes 30초 미리듣기 URL. 오디오 파일은 저장하지 않음
+  previewSource: 'itunes' | null;
+  itunesTrackUrl: string | null; // iTunes / Apple Music 곡 페이지(앨범 홍보 링크)
   reviewCount: number;          // 누적
   avgRating: number | null;     // 누적 평균(1~10), 리뷰 없으면 null
 };
@@ -33,7 +36,8 @@ type ChartEntry = {
   avgRating: number;            // 기간 내 평균
   reviewCount: number;          // 기간 내 리뷰 수
   track: { id: number; title: string; titleKo: string | null; artistNames: string | null;
-           albumTitle: string | null; coverUrl: string | null };
+           albumTitle: string | null; coverUrl: string | null;
+           previewUrl: string | null; previewSource: 'itunes' | null; itunesTrackUrl: string | null };
 };
 
 type Review = {
@@ -107,6 +111,9 @@ type LatestEntry = {
     albumId: number | null;
     albumTitle: string | null;
     coverUrl: string | null;
+    previewUrl: string | null;
+    previewSource: 'itunes' | null;
+    itunesTrackUrl: string | null;
     reviewCount: number;        // 누적
     avgRating: number | null;   // 누적
   };
@@ -125,11 +132,20 @@ type LatestEntry = {
 
 ```ts
 type TrackDetail = TrackSummary & {
+  // previewUrl, previewSource, itunesTrackUrl 은 TrackSummary 에 포함된다.
   isrc: string | null;
   durationMs: number | null;
-  releaseDate: string | null;
+  trackNo: number | null;                                   // 앨범 안 트랙 번호
+  source: 'musicbrainz' | 'itunes' | 'manual';              // 메타데이터 출처
+  releaseDate: string | null;                               // 곡 발매일, 없으면 앨범 발매일
   album: { id: number; title: string; titleKo: string | null; coverUrl: string | null;
-           coverSource: 'caa' | 'itunes' | 'manual' | null } | null;
+           coverSource: 'caa' | 'itunes' | 'manual' | null;
+           albumType: 'album' | 'single' | 'ep' | 'broadcast' | 'other' | null;
+           releaseDate: string | null;
+           trackCount: number | null } | null;
+  artists: { id: number; name: string; nameKo: string | null;
+             role: 'main' | 'featured'; country: string | null }[];  // position 순
+  genres: { id: number; name: string; slug: string }[];
   ratingDistribution: { rating: number; count: number }[];  // rating 1~10 모두 포함
   myReview: Review | null;                                  // 로그인 사용자의 리뷰
 };
@@ -143,7 +159,22 @@ type TrackDetail = TrackSummary & {
 | `DELETE /reviews/:id` | 로그인·본인 | `204` |
 | `POST /reviews/:id/like` | 로그인. 본인 리뷰는 `400 rule_violation` | `204` (이미 눌렀어도 204) |
 | `DELETE /reviews/:id/like` | 로그인 | `204` |
-| `GET /me/reviews` | 로그인 | `200 { reviews: (Review & { track: { id, title, titleKo, artistNames, coverUrl } })[] }` 최신순 |
+| `GET /me/reviews` | 로그인 | `200 { reviews: MyReview[] }` 최신순 |
+
+```ts
+type MyReview = Review & {
+  track: {
+    id: number;
+    title: string;
+    titleKo: string | null;
+    artistNames: string | null;
+    coverUrl: string | null;
+    previewUrl: string | null;
+    previewSource: 'itunes' | null;
+    itunesTrackUrl: string | null;
+  };
+};
+```
 
 ## 검색
 
@@ -174,8 +205,9 @@ type TrackDetail = TrackSummary & {
 | `POST /internal/import/seed` | — | `202 { jobId, status }` (`db/seed/seed_tracks.csv`) |
 | `POST /internal/catalog/import` | — | `202 { jobId, status }` (`db/seed/seed_artists.csv` 반영 후 공식 앨범 적재. 이미 돌고 있으면 그 작업) |
 | `POST /internal/catalog/refresh` | — | `202 { jobId, status, skipped? }` (활성 추적 아티스트 갱신. 이전 갱신이 안 끝났으면 건너뛰고 작업 행을 남긴다) |
+| `POST /internal/catalog/backfill-previews` | `{ mode?: 'unchecked' \| 'missing' \| 'all', limit?: number }` (mode 기본 `unchecked`, limit 1~50000, 생략 시 해당 곡 전부) | `202 { jobId, status }` (이미 돌고 있으면 그 작업. 수동 실행은 `scripts/backfill-previews.sh`) |
 | `POST /internal/charts/build` | `{ chartType, date?: YYYY-MM-DD }` | `200 { chartType, periodStart, periodEnd, entryCount }` |
 | `GET /internal/jobs/:id` | — | `200 { id, jobType, status, itemsTotal, itemsDone, errorMessage }` |
 | `GET /internal/jobs/:id/changes` | — | `200 { counts: { inserted, updated, skipped, failed }, byEntity: { action, entityType, n }[] }` |
 
-갱신은 catalog 프로세스의 cron(기본 `0 1 * * *`, `Asia/Seoul`)으로도 돈다. 수동 실행은 `scripts/sync-catalog.sh import|refresh`.
+갱신은 catalog 프로세스의 cron(기본 `0 1 * * *`, `Asia/Seoul`)으로도 돈다. 수동 실행은 `scripts/sync-catalog.sh import|refresh`. 갱신이 끝나면 `ITUNES_ENABLED` 이고 미조회 곡이 있을 때 미리듣기 백필을 이어서 큐에 넣는다. 미리듣기 수동 실행은 `scripts/backfill-previews.sh [unchecked|missing|all] [limit]`.

@@ -5,6 +5,7 @@ import { useAuth } from '../auth';
 import { usePageWash } from '../components/Ambient';
 import Cover from '../components/Cover';
 import ErrorBox from '../components/ErrorBox';
+import PreviewButton from '../components/PreviewButton';
 import Glass from '../components/Glass';
 import ReviewItem from '../components/ReviewItem';
 import Skeleton from '../components/Skeleton';
@@ -72,13 +73,16 @@ export default function MyReviewsPage() {
                 key={r.id}
                 review={r}
                 header={
-                  <Link to={`/tracks/${r.track.id}`} className="review-track">
-                    <Cover url={r.track.coverUrl} alt={t.main} size={40} />
-                    <span>
-                      <span className="track-link">{t.main}</span>
-                      <span className="artist"> · {r.track.artistNames ?? '아티스트 정보 없음'}</span>
-                    </span>
-                  </Link>
+                  <div className="review-track-head">
+                    <Link to={`/tracks/${r.track.id}`} className="review-track">
+                      <Cover url={r.track.coverUrl} alt={t.main} size={40} />
+                      <span>
+                        <span className="track-link">{t.main}</span>
+                        <span className="artist"> · {r.track.artistNames ?? '아티스트 정보 없음'}</span>
+                      </span>
+                    </Link>
+                    <PreviewButton track={r.track} />
+                  </div>
                 }
               />
             );

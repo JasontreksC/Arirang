@@ -33,7 +33,7 @@ db-tunnel/  SSH 터널 사이드카(프로필 tunnel)
 db/schema/  01_schema.sql 02_triggers.sql 03_chart.sql 04_grants.sql 05_auth.sql  # 번호 순서로 적용
 db/seed/    genres.sql, seed_tracks.csv, demo_reviews.*
 db/local/   db-local 최초 기동 스크립트(init.sh)
-scripts/    apply-schema.sh, db-tunnel.sh, lib.sh
+scripts/    apply-schema.sh, seed-catalog.sh, seed-demo.sh, make-admin.sh, db-tunnel.sh, lib.sh
 docs/       ERD, 보고서 자료
 ```
 - api/catalog의 `config.js`, `db/pool.js`는 서비스 간 import 금지 규칙 때문에 각자 복사본을 둔다. 한쪽을 고치면 다른 쪽도 맞춘다.
@@ -54,7 +54,7 @@ docs/       ERD, 보고서 자료
 ## 6. 외부 API 규칙
 - MusicBrainz: 모든 요청에 `User-Agent: Arirang/<버전> ( <연락처> )`(env `MB_USER_AGENT`). 평균 **1 req/s 이하**(env `MB_MIN_INTERVAL_MS`≥1100), 503·네트워크 오류는 지수 백오프 재시도. 요청은 catalog 내부 큐로 직렬화.
 - 커버 이미지는 Cover Art Archive/iTunes **URL만 저장**(파일 복사 저장 지양). 출처를 구분해 기록.
-- iTunes 이미지·미리듣기는 앨범 홍보 목적 범위에서만. 미리듣기는 저장 금지.
+- iTunes 이미지·미리듣기는 앨범 홍보 목적 범위에서만. 미리듣기 오디오 파일 자체는 저장 금지(iTunes 30초 미리듣기 URL만 저장, 앨범 홍보 목적 범위).
 - Deezer 등 약관상 DB 적재가 금지된 API를 쓰지 않는다. 새 API 도입 전 약관(무료 여부, 저장 허용, 레이트리밋)을 확인해 문서에 출처 URL과 함께 기록한다.
 - 사용자 요청 경로에서 음악 외부 API를 동기 호출하지 않는다(DB 우선, 없을 때 catalog에 가져오기 요청). 인증 메일은 api 가 DB에 코드를 남긴 뒤 mailer 에 템플릿 id 만 보낸다.
 - Resend: 무료 한도·레이트리밋·발신 도메인 요건은 RFP 7장. 테스트 발송은 `*@resend.dev` 만 쓴다.

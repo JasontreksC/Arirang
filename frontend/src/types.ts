@@ -4,6 +4,15 @@ export type Role = 'user' | 'admin';
 
 export type User = { id: number; email: string; nickname: string; role: Role };
 
+// iTunes 30초 미리듣기. previewUrl 이 없으면 재생 UI 를 그리지 않는다.
+export type PreviewSource = 'itunes';
+
+export type PreviewFields = {
+  previewUrl: string | null;
+  previewSource: PreviewSource | null;
+  itunesTrackUrl: string | null;
+};
+
 export type TrackSummary = {
   id: number;
   title: string;
@@ -14,7 +23,7 @@ export type TrackSummary = {
   coverUrl: string | null;
   reviewCount: number;
   avgRating: number | null;
-};
+} & PreviewFields;
 
 export type ChartType = 'daily' | 'weekly' | 'monthly';
 
@@ -29,7 +38,7 @@ export type ChartTrack = {
   artistNames: string | null;
   albumTitle: string | null;
   coverUrl: string | null;
-};
+} & PreviewFields;
 
 export type ChartEntry = {
   rank: number;
@@ -83,14 +92,35 @@ export type Review = {
 };
 
 export type MyReview = Review & {
-  track: { id: number; title: string; titleKo: string | null; artistNames: string | null; coverUrl: string | null };
+  track: {
+    id: number;
+    title: string;
+    titleKo: string | null;
+    artistNames: string | null;
+    coverUrl: string | null;
+  } & PreviewFields;
 };
 
 export type CoverSource = 'caa' | 'itunes' | 'manual';
+export type AlbumType = 'album' | 'single' | 'ep' | 'broadcast' | 'other';
+export type TrackSource = 'musicbrainz' | 'itunes' | 'manual';
+export type ArtistRole = 'main' | 'featured';
+
+export type TrackArtistCredit = {
+  id: number;
+  name: string;
+  nameKo: string | null;
+  role: ArtistRole;
+  country: string | null;
+};
+
+export type TrackGenre = { id: number; name: string; slug: string };
 
 export type TrackDetail = TrackSummary & {
   isrc: string | null;
   durationMs: number | null;
+  trackNo: number | null;
+  source: TrackSource;
   releaseDate: string | null;
   album: {
     id: number;
@@ -98,7 +128,12 @@ export type TrackDetail = TrackSummary & {
     titleKo: string | null;
     coverUrl: string | null;
     coverSource: CoverSource | null;
+    albumType: AlbumType | null;
+    releaseDate: string | null;
+    trackCount: number | null;
   } | null;
+  artists: TrackArtistCredit[];
+  genres: TrackGenre[];
   ratingDistribution: { rating: number; count: number }[];
   myReview: Review | null;
 };

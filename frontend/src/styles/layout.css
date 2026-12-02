@@ -212,3 +212,38 @@ button.search-submit:hover:not(:disabled) { background: var(--accent); color: va
   border-top: 1px solid var(--line);
 }
 .footer a { color: inherit; }
+
+/* 숨긴 단일 오디오. controls 없이 두고, 화면 밖이 아니라 1px 로 남겨 재생이 막히지 않게 한다. */
+.preview-audio {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+}
+
+.page.has-preview-bar {
+  padding-bottom: calc(124px + env(safe-area-inset-bottom));
+}
+
+.preview-dock.glass {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(1120px, calc(100% - 12px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-width: 1120px;
+  margin: 0;
+  padding: 8px 10px 10px;
+}
+
+@media (min-width: 720px) {
+  .page.has-preview-bar {
+    padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  }
+  .preview-dock.glass { padding: 10px 14px; }
+}

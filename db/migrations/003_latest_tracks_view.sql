@@ -2,10 +2,12 @@
 -- 003_latest_tracks_view.sql — 최신 곡 실시간 조회 뷰와 곡 발매일 인덱스
 -- 대상: 이미 배포된 RDS. 정의의 원본은 db/schema/03_chart.sql 의 v_latest_tracks.
 -- 인기 차트(일/주/월) 스냅숏이 아니다. sp_build_chart 대상이 아니므로 프로시저는 건드리지 않는다.
--- 인덱스 ix_tracks_release_date 는 01_schema.sql 반영 전까지 이 파일에만 있다
---   (01_schema.sql 은 다른 작업과 동시에 수정 중이어서 여기서 고치지 않는다).
+-- 인덱스 ix_tracks_release_date 는 01_schema.sql 의 tracks 에도 있다.
+-- 이미 만들어진 RDS 에는 이 파일이 그 인덱스를 넣는다.
 -- 적용: scripts/run-migration.sh db/migrations/003_latest_tracks_view.sql
 -- 여러 번 적용해도 결과는 같다(인덱스는 없을 때만 추가, 뷰는 CREATE OR REPLACE).
+-- 주의: v_latest_tracks 의 미리듣기 컬럼은 005_track_preview.sql 이 다시 정의한다.
+-- 이 파일을 005 이후에 다시 적용하면 뷰에서 그 컬럼이 빠지므로 005 를 한 번 더 적용한다.
 -- =====================================================================
 USE arirang;
 

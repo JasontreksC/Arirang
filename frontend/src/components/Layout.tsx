@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { usePreviewOpen } from '../player';
 import BrandMark from './BrandMark';
+import PreviewPlayerBar from './PreviewPlayerBar';
 
 export default function Layout() {
   const { user, loading, logout } = useAuth();
+  const previewOpen = usePreviewOpen();
   const location = useLocation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -36,7 +39,7 @@ export default function Layout() {
   };
 
   return (
-    <div className="page">
+    <div className={previewOpen ? 'page has-preview-bar' : 'page'}>
       <a className="skip-link" href="#content">
         본문으로
       </a>
@@ -98,10 +101,12 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      {/* 데이터 출처 표기(AGENTS 6장) */}
+      <PreviewPlayerBar />
+
+      {/* 데이터 출처 표기(AGENTS 6장). 30초 미리듣기는 iTunes Search API. */}
       <footer className="footer">
         Metadata: <a href="https://musicbrainz.org">MusicBrainz</a> (CC0 / CC BY-NC-SA 3.0) · Cover art:{' '}
-        <a href="https://coverartarchive.org">Cover Art Archive</a> · 보조: iTunes Search API
+        <a href="https://coverartarchive.org">Cover Art Archive</a> · Preview & Cover: iTunes Search API
       </footer>
     </div>
   );

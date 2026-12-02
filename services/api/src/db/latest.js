@@ -30,6 +30,7 @@ capped AS (
     FROM eligible
 )
 SELECT p.track_id, t.title, t.title_ko, p.album_id, a.title AS album_title, a.cover_url,
+       t.preview_url, t.preview_source, t.itunes_track_url,
        p.release_date, COALESCE(s.review_count, 0) AS review_count, s.avg_rating,
        (SELECT GROUP_CONCAT(COALESCE(ar.name_ko, ar.name) ORDER BY ta.position SEPARATOR ', ')
           FROM track_artists ta
